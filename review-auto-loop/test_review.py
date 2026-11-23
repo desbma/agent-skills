@@ -538,10 +538,10 @@ class IndexEntryStyleTest(unittest.TestCase):
     def line(
         self, reviewer: str, claim: str, severity: str, proposal: str, judge: str
     ) -> str:
-        """Render the index line of an item C1 carrying these ratings."""
+        """Render the index line of an item C1 carrying these ratings, over a padded row."""
         return review.IndexEntry(
             "C1", "c1", reviewer, claim, severity, proposal, judge
-        ).line()
+        ).line("C1  row  ")
 
     def assert_styled_severities(
         self, cases: collections.abc.Iterable[tuple[str, str, str, str, str, str]]
@@ -552,19 +552,19 @@ class IndexEntryStyleTest(unittest.TestCase):
                 entry = review.IndexEntry("C1", "c1", *ratings)
                 self.assertEqual(entry.styled_severity(), expected)
 
-    def test_each_style_marks_up_the_whole_text(self) -> None:
-        """Wrap a critical entry's text in a highlight and bold, a major one's in bold, and leave a minor one's bare."""
+    def test_each_style_marks_up_the_whole_row(self) -> None:
+        """Highlight and bold critical rows, bold major rows, and trim only trailing padding from minor rows."""
         self.assertEqual(
             self.line("major", "holds", "critical", "apply", ""),
-            "  - [<mark>**C1 / major / holds, critical, apply**</mark>](#c1)",
+            '<a href="#c1"><mark><b>C1  row  </b></mark></a>',
         )
         self.assertEqual(
             self.line("major", "holds", "major", "apply", "agree"),
-            "  - [**C1 / major / holds, apply / agree**](#c1)",
+            '<a href="#c1"><b>C1  row  </b></a>',
         )
         self.assertEqual(
             self.line("major", "holds", "minor", "apply", ""),
-            "  - [C1 / major / holds, minor, apply](#c1)",
+            '<a href="#c1">C1  row</a>',
         )
 
     def test_the_assessor_severity_sets_the_style(self) -> None:
@@ -1575,15 +1575,32 @@ class WaveTest(WaveFixture):
         self.assertEqual(
             lines[lines.index("## Items") + 2 : lines.index("### Correctness") - 1],
             [
-                "- Correctness",
-                "  - [**C1 / major / holds, apply**](#c1-run-1-item-1)",
+                "<pre>",
+                "Item  Reviewer  Assessor",
+                "      Severity  Claim          Severity  Proposal",
+                "",
+                "<i>Correctness</i>",
                 (
-                    "  - [**C2 / minor / partly holds, major, apply with changes**]"
-                    "(#c2-run-1-item-2)"
+                    '<a href="#c1-run-1-item-1"><b>'
+                    "C1    major     holds          major     apply             "
+                    "</b></a>"
                 ),
-                "- Readability",
-                "  - [R1 / major / does not hold, decline](#r1-run-1-item-1)",
-                "  - [R2 / minor / holds, your call](#r2-run-1-item-2)",
+                (
+                    '<a href="#c2-run-1-item-2"><b>'
+                    "C2    minor     partly holds   major     apply with changes"
+                    "</b></a>"
+                ),
+                "",
+                "<i>Readability</i>",
+                (
+                    '<a href="#r1-run-1-item-1">'
+                    "R1    major     does not hold            decline</a>"
+                ),
+                (
+                    '<a href="#r2-run-1-item-2">'
+                    "R2    minor     holds          minor     your call</a>"
+                ),
+                "</pre>",
             ],
         )
         self.assertIn("**Proposal**: apply", lines)
@@ -1612,7 +1629,8 @@ class WaveTest(WaveFixture):
         self.assertEqual(recap, "2 items · 2 apply\n\n- apply: C1, C2\n")
         self.decide(first)
         lines = self.report.read_text().splitlines()
-        self.assertIn("  - [**C1 / major / holds, apply**](#c1-run-1-item-1)", lines)
+        row = next(line for line in lines if line.startswith('<a href="#c1-'))
+        self.assertTrue(row.removesuffix("</b></a>").rstrip().endswith("apply"))
         self.assertIn("**Decision**: applied", lines)
 
     def test_format_waits_for_the_chains(self) -> None:
@@ -1716,7 +1734,8 @@ class WaveTest(WaveFixture):
         lines = self.report.read_text().splitlines()
         self.assertEqual(lines.count("# Review wave 1"), 1)
         self.assertEqual(lines.count("## Items"), 1)
-        self.assertIn("  - [**C1 / major / holds, apply**](#c1-run-1-item-1)", lines)
+        self.assertEqual(lines.count("<pre>"), 1)
+        self.assertEqual(sum(line.startswith('<a href="#c1-') for line in lines), 1)
         self.assertIn("The change reworks the walk.", lines)
         self.assertNotIn(SUMMARY.strip(), lines)
         self.assertEqual([line for line in lines if line.startswith("<p ")], lines[-1:])
@@ -2133,7 +2152,15 @@ class JudgeRunTest(JudgedFixture):
         with self.assertRaisesRegex(SystemExit, "runs no judge"):
             self.judge(*identifiers, report=third)
         self.run_cli("report", "format", third)
-        self.assertNotIn("**Judge", third.read_text())
+        lines = third.read_text().splitlines()
+        self.assertNotIn("**Judge", "\n".join(lines))
+        self.assertEqual(
+            lines[lines.index("<pre>") + 1 : lines.index("<pre>") + 3],
+            [
+                "Item  Reviewer  Assessor",
+                "      Severity  Claim     Severity  Proposal",
+            ],
+        )
 
     def test_the_prompt_names_every_input(self) -> None:
         """Name the report, the diff dump and the summary, all absolute, and no earlier wave."""
@@ -2379,16 +2406,27 @@ class JudgeReportTest(JudgedFixture):
         )
 
     def test_the_index_carries_the_verdict_of_every_item(self) -> None:
-        """Append the recommendation to every index entry, an agreement included."""
+        """Give the index a judge column carrying every recommendation, an agreement included."""
         self.your_call()
         self.judge(output="**C1**: agree\n\n**C2**: option b\n\nShorter.\n")
         self.run_cli("report", "format", self.report)
         lines = self.report.read_text().splitlines()
-        self.assertIn(
-            "  - [**C1 / major / holds, apply / agree**](#c1-run-1-item-1)", lines
-        )
-        self.assertIn(
-            "  - [C2 / minor / holds, your call / option b](#c2-run-1-item-2)", lines
+        self.assertEqual(
+            lines[lines.index("<pre>") + 1 : lines.index("</pre>")],
+            [
+                "Item  Reviewer  Assessor                       Judge",
+                "      Severity  Claim     Severity  Proposal   Verdict",
+                "",
+                "<i>Correctness</i>",
+                (
+                    '<a href="#c1-run-1-item-1"><b>'
+                    "C1    major     holds     major     apply      agree   </b></a>"
+                ),
+                (
+                    '<a href="#c2-run-1-item-2">'
+                    "C2    minor     holds     minor     your call  option b</a>"
+                ),
+            ],
         )
 
     def test_a_judge_override_restores_reviewer_emphasis(self) -> None:
@@ -2407,11 +2445,7 @@ class JudgeReportTest(JudgedFixture):
             )
         )
         self.run_cli("report", "format", self.report)
-        self.assertIn(
-            "  - [**C1 / major / does not hold, decline / "
-            "disagree, apply-with-changes**](#c1-run-1-item-1)",
-            self.report.read_text().splitlines(),
-        )
+        self.assertIn('<a href="#c1-run-1-item-1"><b>', self.report.read_text())
 
     def test_the_recap_frames_each_agent_apart(self) -> None:
         """Print the assessor's recap and the judge's as two labelled sections behind a bar."""
@@ -3072,9 +3106,7 @@ class WorkflowTest(CliFixture):
         self.assertEqual(recap.splitlines()[-1], "│  - agreed: C1")
         lines = report.read_text().splitlines()
         self.assertIn(f"- **Judge model**: {review.JUDGE_MODEL_NAME}", lines)
-        self.assertIn(
-            "  - [**C1 / major / holds, apply / agree**](#c1-run-1-item-1)", lines
-        )
+        self.assertIn("**Judge**: agree", lines)
         self.assertIn("::: note", lines)
         self.run_cli(
             "item", "decide", report, "C1", "--verdict", "applied", stdin="as proposed"

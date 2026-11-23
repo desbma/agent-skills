@@ -1590,9 +1590,15 @@ def cmd_item_decide(args: argparse.Namespace) -> None:
     write_lines(args.report, decided + ([""] + lines[end:] if lines[end:] else []))
 
 
+INDEX_HEADER = (
+    ("Item", "Reviewer", "Assessor", "", "", "Judge"),
+    ("", "Severity", "Claim", "Severity", "Proposal", "Verdict"),
+)
+
+
 @dataclasses.dataclass
 class IndexEntry:
-    """The index line of one item: its id, the reviewer's severity, its assessment, and its judgment."""
+    """One item's row in the report index."""
 
     identifier: str
     anchor: str
@@ -1611,36 +1617,45 @@ class IndexEntry:
             return ""
         return self.severity
 
-    def line(self) -> str:
-        """Render the entry as one item line of the index, its whole text linking to the item."""
-        moved = "" if self.severity == self.reviewer_severity else self.severity
-        assessment = (self.claim, moved, self.proposal)
-        fields = (
+    def cells(self) -> tuple[str, ...]:
+        """List the entry's cells in index column order."""
+        return (
             self.identifier,
             self.reviewer_severity,
-            ", ".join(part for part in assessment if part),
+            self.claim,
+            self.severity,
+            self.proposal,
             self.judge,
         )
-        text = " / ".join(field for field in fields if field)
+
+    def line(self, row: str) -> str:
+        """Render the entry's padded row as one index line, styled whole and linking to the item."""
         match self.styled_severity():
             case Severity.CRITICAL:
-                text = f"<mark>**{text}**</mark>"
+                row = f"<mark><b>{row}</b></mark>"
             case Severity.MAJOR:
-                text = f"**{text}**"
-        return f"  - [{text}](#{self.anchor})"
+                row = f"<b>{row}</b>"
+            case _:
+                row = row.rstrip()
+        return f'<a href="#{self.anchor}">{row}</a>'
 
 
-def index_lines(lines: list[str]) -> list[str]:
-    """Build the item index: the items of each domain, nested under its name."""
-    rows: list[str | IndexEntry] = []
+def padded_row(cells: collections.abc.Sequence[str], widths: list[int]) -> str:
+    """Join a row's cells, each padded to the width of its column."""
+    return "  ".join(
+        cell.ljust(width) for cell, width in zip(cells, widths, strict=True)
+    )
+
+
+def index_lines(lines: list[str], judged: bool) -> list[str]:
+    """Build the item index: a preformatted table of every item's ratings, its rows grouped by domain."""
+    sections: dict[Domain, list[IndexEntry]] = collections.defaultdict(list)
     entry: IndexEntry | None = None
     for _, line in structural_lines(lines):
-        if (domain := heading_domain(line)) is not None:
-            rows.append(f"- {domain.capitalize()}")
-        elif item := ITEM_HEADING_RE.match(line):
+        if item := ITEM_HEADING_RE.match(line):
             identifier = item.group(1) + item.group(2)
             entry = IndexEntry(identifier, slug(line.removeprefix("#### ")))
-            rows.append(entry)
+            sections[PREFIX_TO_DOMAIN[item.group(1)]].append(entry)
         elif entry is None:
             continue
         elif (severity := ITEM_SEVERITY_RE.match(line.removeprefix("> "))) and (
@@ -1651,9 +1666,23 @@ def index_lines(lines: list[str]) -> list[str]:
             entry.claim, entry.severity = claim.group(1), claim.group(2) or ""
         elif proposal := PROPOSAL_RE.match(line):
             entry.proposal = proposal.group(1)
-        elif judged := JUDGE_RE.match(line):
-            entry.judge = judged.group(1)
-    return [row if isinstance(row, str) else row.line() for row in rows]
+        elif verdict := JUDGE_RE.match(line):
+            entry.judge = verdict.group(1)
+    if not sections:
+        return []
+    visible = slice(None) if judged else slice(-1)
+    header = [row[visible] for row in INDEX_HEADER]
+    rows = [
+        entry.cells()[visible] for entries in sections.values() for entry in entries
+    ]
+    widths = [max(map(len, column)) for column in zip(*header, *rows)]
+    table = ["<pre>", *(padded_row(row, widths).rstrip() for row in header)]
+    for domain, entries in sections.items():
+        table += ["", f"<i>{domain.capitalize()}</i>"]
+        table += [
+            entry.line(padded_row(entry.cells()[visible], widths)) for entry in entries
+        ]
+    return [*table, "</pre>"]
 
 
 def bucket_lines(groups: dict[str, list[str]]) -> list[str]:
@@ -1788,7 +1817,7 @@ def cmd_report_format(args: argparse.Namespace) -> None:
         diff_summary(metadata.change_id),
         render_prose(summary.splitlines(), targets),
     )
-    index = index_lines(body)
+    index = index_lines(body, metadata.judge)
     section = ["", "## Items", ""] + index if index else []
     content = top + section + body + ["", footer_line()]
     write_lines(args.report, splice([lines[0]], 1, content))
