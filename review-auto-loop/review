@@ -66,7 +66,7 @@ REVIEWERS = {
     Domain.CORRECTNESS: Reviewer("gpt-6-astra", "xhigh", "GPT 6 Astra"),
     Domain.READABILITY: Reviewer("gpt-6.2-sol", "xhigh", "GPT 6.2 Sol"),
     Domain.TESTS: Reviewer("gpt-6-astra", "xhigh", "GPT 6 Astra"),
-    Domain.DOCS: Reviewer("gpt-6.2-sol", "high", "GPT 6.2 Sol"),
+    Domain.DOCS: Reviewer("gpt-6.1-sol", "high", "GPT 6.1 Sol"),
 }
 # codex's context window ceiling for the reviewer models
 REVIEWER_CONTEXT_WINDOW = "872k"
