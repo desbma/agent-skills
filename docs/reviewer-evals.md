@@ -58,6 +58,56 @@ Metrics, per run, averaged over every run of a configuration, runs without items
 
 ## 2026-11-28
 
+- **Agent**: judge.
+- **Trigger**: the session's count of the user's overrides in past wave reports, made for the 2026-11-28 reviewer evals, showed far more of them under Fable 5.2 than under Fable 5.1.
+- **Method**:
+  1. Overrides in the decided wave reports of every project, 370 waves and 2,109 items: items the user decided against their default action, the judge's recommendation, or the assessor's proposal in an unjudged wave. The judge model comes from the report header.
+  2. Judge-only replay of a skill variant on Claude Fable 5.2 xhigh, on the 11 shh and sacad waves holding an override of a judge reversal. Each wave's inputs were rebuilt from the reads of its original judge session, so its wave report holds neither the judge's verdicts nor the user's decisions, and its workspace was put on the reviewed commit. The variant was installed as a project skill in each workspace, since `claude` looks for none above the git root. Each item's new default action was compared with the user's decision. One wave was also rerun with the current skill. Runs used the 5-minute prompt cache.
+- **Results**:
+
+  | Domain, reviewer | Judge | Chains | Overrides per chain |
+  | --- | --- | --- | --- |
+  | readability, GPT 6.1 Sol xhigh | Fable 5.1 | 22 | 0.05 |
+  | readability, GPT 6.1 Sol xhigh | Fable 5.2 | 46 | 0.24 |
+  | readability, GPT 6.2 Sol xhigh | Fable 5.2 | 47 | 0.34 |
+  | docs, GPT 6.1 Sol high | Fable 5.1 | 74 | 0.03 |
+  | docs, GPT 6.1 Sol high | Fable 5.2 | 36 | 0.06 |
+
+  - Correctness went from 0.04 to 0.06 overrides per chain under Fable 5.2, tests from 0 to 0.04. The judge skill was the same under both models, apart from the line-delta format.
+  - Fable 5.2 reversed an assessor's decline on 50 of its 852 items, and the user declined 19 of them. Fable 5.1 did on 16 of its 1,252 items, and the user declined 1.
+  - On declines resting on scope, the code predating the change: Fable 5.1 reversed 5 of 30, all kept by the user. Fable 5.2 reversed 32 of 59, 13 overridden, most often arguing that predating the change only decides which commit holds the fix.
+  - The reversals the user overrode were mostly new shared abstractions over distinct things, like a constructor for 11 table entries or a macro over 5 parsers, conventions or past decisions of the user overruled, and widenings to code outside the diff. Those the user kept were mostly simplifications of older code adding nothing new.
+  - Skill variant of `review-judge/SKILL.md`: "Keeping the change within the reviewed diff never justifies dropping a real improvement. It may mean splitting the work across several commits, and a recommendation may say so." replaced by:
+
+    ```markdown
+    A decline resting on scope, the code predating the change, which only touched it in passing, stands when the item is a refactor. Reverse it only for a defect, or to delete dead code or duplicated tests without adding anything in their place.
+    ```
+
+    and added after the list of arguments that never suffice to drop an improvement:
+
+    ```markdown
+    A convention the codebase follows throughout, or a decision the user made, such as an approved design or a rule they asked for, is not of that kind: it stands unless you show the code does not follow it.
+
+    Nor is any of these ever sufficient on its own to apply an item, or to widen it:
+
+    - *it removes N lines* — line count breaks ties between fixes; it does not make a change worth doing over leaving the code as it is.
+    - *it can go in a separate commit* — a separate commit is still work the user reviews and schedules.
+    - *the same shape sits elsewhere* — an objection that the item would make one site the odd one out is not a reason to change every site.
+    ```
+
+    Over the 64 decided items of the 11 waves:
+
+    | Fable 5.2 verdicts | Judge said apply, user declined | Judge said decline, user applied |
+    | --- | --- | --- |
+    | Original, current skill | 18 | 0 |
+    | Replay, skill variant | 3 | 9 |
+
+    The variant removed all 15 overridden reversals, and lost 9 of the 11 reversals the user kept. The 3 remaining overrides were items the assessor proposed to apply. The rerun with the current skill reversed its wave's decline again.
+  - Cost at API prices, with the 1-hour prompt cache of production runs: Fable 5.1 $1.48 per run (median) and $0.29 per item, Fable 5.2 $1.87 and $0.33. Fable 5.1 costs 25% more per token and uses about half as many. The 11 variant runs cost $15, and took the 5-hour quota window from 38% to 71% and the weekly quota from 37% to 40%: by these readings, Fable 5.2 weighs about 4 times more per dollar than Claude Opus 5.5 in the 5-hour window.
+- **Decision**: judge from Claude Fable 5.2 xhigh to Claude Fable 5.1 xhigh in `ywzsryuo`, with the skill unchanged, on the session's proposal to revert without a further test, approved by the user. The skill variant was dropped.
+
+## 2026-11-28
+
 - **Agent**: readability reviewer.
 - **Trigger**: the user: "compared to 6.1 it has more valid items I think, but it may also have some noise we could reduce by changing effort level or skill instructions".
 - **Method**: the replay bench on 20 readability revisions: 10 of shh, 3 of sacad, 2 of agent-sandbox and 5 of a private repository, 9 first reviewed by GPT 6.1 Sol xhigh and 11 by GPT 6.2 Sol xhigh. Judged by Claude Opus 5.5 subagents at xhigh effort. The GPT 6.2 Sol medium runs and the skill variant runs were judged in a second round, against the issues of the first. One judge also read later code of its repository for issues without past decision.

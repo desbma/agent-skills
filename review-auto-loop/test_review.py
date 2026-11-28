@@ -2134,7 +2134,7 @@ class JudgeRunTest(JudgedFixture):
             argv[:-1],
             [
                 "agent-worker",
-                "--model=claude-fable-5-2",
+                "--model=claude-fable-5-1",
                 "--effort=xhigh",
                 "--preset=read-only",
                 "--no-system-prompt",
