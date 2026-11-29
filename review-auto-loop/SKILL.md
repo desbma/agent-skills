@@ -152,7 +152,7 @@ The decision is added once the user has picked, exactly one per item. It carries
 
    A pick may also override the proposal with an instruction of its own, which then replaces it. If their reply asks anything, answer it and change nothing, then wait again: the next message carries the picks, or more questions. Move to step 6 only on a reply that asks nothing.
 
-6. Apply the picked items in canonical domain order — correctness, readability, tests, docs. When two picked items collide, apply the correctness one first and adapt the other to the resulting code. Describe your changes so the user can review them.
+6. Apply the picked items in canonical domain order — correctness, readability, tests, docs. An item whose recommendation puts its change in a separate or later commit is applied now with the others, unless the user's pick defers it; the split is the user's to make. When two picked items collide, apply the correctness one first and adapt the other to the resulting code. Describe your changes so the user can review them.
 
 7. Record the decisions, one invocation per item:
 
