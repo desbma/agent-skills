@@ -1,0 +1,74 @@
+---
+name: backlog
+description: Maintain a backlog in the handoff dir, a list of items worked through one at a time, like fixes or improvements. Load before reading or editing a backlog file, and when the user asks to start a backlog, take up its next item, record new items or close one.
+argument-hint: "[REQUEST]"
+---
+
+# Backlog
+
+## Layout
+
+For a backlog named `<name>`, in the handoff dir:
+
+- `<name>.md`, the index: a title, the line "Maintained with the `backlog` skill.", a counter of closed items over all items, and the checklist, one line per item in work order.
+- `<name>/context.md`: what every item needs, like the scope, how an item gets implemented and tested, and the facts all items rely on. At most 60 lines and 8 KB.
+- `<name>/<topic>.md`, reference files: material only some items need, like the setup of a test harness, each listed in `context.md` with when to read it.
+- Subdirectories of `<name>/`: the material items cite, like scripts and experiment outputs.
+- `<name>/<NNNN>-<slug>.md`, one file per item: `<NNNN>` is the item's ID zero-padded to 4 digits, `<slug>` a few kebab-case words naming it, like `0004-reject-unknown-keys.md` for item 4. IDs are written unpadded everywhere else.
+
+An index:
+
+```markdown
+# Config handling fixes
+
+Maintained with the `backlog` skill.
+
+3/5 items closed
+
+- [x] 1 Crash on an empty config file: `qzvlmnop`
+- [ ] 2 Config parser errors
+  - [x] 7 Line numbers off by one after a comment: `wrnllmks`, `yzkptsxp`
+  - [ ] 4 Unknown keys accepted silently
+- [x] 3 Config reload on SIGHUP: declined, superseded by 5
+- [ ] 5 Watch the config file for changes
+```
+
+An item with nested items, like 2, is a group: its file holds the context its items share, it carries no jj revision, it is checked once all its items are closed, and the counter leaves it out.
+
+## Rules
+
+- An item's ID and file name are set when it is created and never change, and an ID is never reused. Reorder items by moving their lines in the index.
+- Re-read the index right before each edit, and change only the lines your edit concerns: other agents may be editing it at the same time.
+- The shared files grow by one index line per item, and nothing else. Rewrite `context.md` and the reference files in place when what they hold changes; what concerns a single item goes in its file, never in the index, `context.md` or a reference file.
+- An item file opens with `# <id> <title>`, then a `Related:` line naming the few items whose files an agent working on it needs, each with why in a few words; the group of an item is one of them. The rest is a snapshot of where the item stands: what it is about with its evidence, the change it calls for, the tests that prove it, then its open points. Rewrite it in place, with no history of how it got there and no record of routine edits.
+- The change is the settled path once the user has settled one, otherwise the options and what is undecided. Record each decision as soon as the user settles it, and never write a proposal they have not approved as settled.
+- Write as fact only what you checked, with its source: file and line along with the jj revision or upstream version they were read at, test or experiment output. Mark anything else as unverified, and never state what the user ran, will run or knows.
+- Reference what the code, the jj revisions and the project docs hold instead of copying it.
+
+## Tasks
+
+When the handoff dir holds several backlogs and the request does not say which, ask.
+
+### Start a backlog
+
+Build the backlog from the conversation, or from the document the user names. Name it as the user does, otherwise with a few kebab-case words naming the list. When the source labels its items with unique numbers, keep them as IDs; number the other items from the next unused ID, and rewrite cross-references to the new IDs. Close the items the source marks as done, as in [Close an item](#close-an-item). When the source sits at the path of the new index, read it in full before writing over it.
+
+Then give the user the absolute path of the index, and its counter.
+
+### Take up an item
+
+The item is the one the user names, otherwise the first unchecked item of the index that is not a group.
+
+1. Read the index, `context.md`, the reference files it lists for the item, the item's file and the files on its `Related:` line.
+2. Check the facts the item file leaves unverified or that the code may have changed since: run tests and experiments, read the code and the upstream sources, search. Correct the item file with what you find.
+3. Recap to the user: a short paragraph describing what the item is about, then the change, as the settled path or as the options with your recommendation first, then the open points.
+
+### Record new items
+
+A finding made while working on an item joins the item it is logically attached to when both share one change. Otherwise it becomes a new item, with the next unused ID, inserted right after the item it is attached to, or where the user says. Write its file with what is known, and update the counter. A review finding the user defers is recorded the same way.
+
+### Close an item
+
+When you finish implementing an item, close it without being asked: check its line, followed by the change IDs of the jj revisions holding the change, update the counter, and check its group once every item of the group is closed. When the user declines an item, check its line followed by "declined" and the reason in a few words. When the change later moves to another jj revision, like after a squash, update the line.
+
+Then trim its file to what the code and the jj revisions cannot show: cases checked and left out, accepted limitations, exceptions the user approved, conventions later items must follow. A later item bound by such a convention names this item on its `Related:` line. Never delete an item file.
