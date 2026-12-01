@@ -90,10 +90,11 @@ Skip this task if none of these files exist, remove them if they do.
 
 Skip this task if the current project has no `AGENTS.md` file in the root directory.
 
-Compare the current repository `AGENTS.md` file with the reference template at `https://github.com/desbma/cargo-template/blob/master/AGENTS.md`. The goal is to copy relevant points from the reference to the local file. Do not blindly copy the content, follow these rules:
+Compare the current repository `AGENTS.md` file with the reference template at `https://github.com/desbma/cargo-template/blob/master/AGENTS.md`. The goal is to copy relevant points from the reference to the local file, and to drop local points your global instructions already cover. Do not blindly copy the content, follow these rules:
 
 - if a bullet point from the "Code Style" part is present in the reference, but not in the local file, add it locally
 - if a bullet point from the "Code Style" part is present in the reference, and overlaps with the meaning of a rule in the local file, keep the most restrictive one
+- if an instruction from any part of the local file is absent from the reference, and your global user instructions, loaded from outside the repository, already cover it at least as strictly, remove it
 - ignore differences that can be explained by local project specifics (e.g. MSRV, workspace with multiple packages...)
 - if a command from the "Build & Test" part seems more thorough in the reference than in the local file (e.g. runs Clippy or tests with more features, passes more flags to `cargo fmt`...), **and** it makes sense to use such command locally (for example it is not needed to run `cargo test --all-features` if local project has no features), then replace it locally
 - once done updating `AGENTS.md`, run build, check and formatting commands, and fix any surfacing issues
