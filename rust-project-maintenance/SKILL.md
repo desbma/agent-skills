@@ -117,6 +117,8 @@ Run the _Dependencies compatible update_ task, using `cargo upgrade -i --ignore-
 Dependency upgrades may raise the MSRV; the _MSRV check_ task updates `rust-version` accordingly.
 You will likely need to do some adjustments to the code to accommodate the breaking changes.
 
+In the description of your changes for this task, list each dependency that `cargo upgrade` moved to a semver-incompatible version, with its old and new versions and a link to its changelog, or to its release notes if it has no changelog file.
+
 ### Cargo audit
 
 Run `cargo audit` and fix all reported warnings:
