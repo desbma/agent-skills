@@ -5,6 +5,10 @@ description: Conventions for Graphviz .dot diagrams and their SVG renders. Load 
 
 # Dot diagrams
 
+## Sketch
+
+When a request for a new diagram leaves its shape open, settle it with a sketch in your reply: boxes and arrows drawn with text characters in a fenced code block, laid out as the diagram will be, redrawn whole after each change. Write the `.dot` only once the user approves the sketch.
+
 ## Build
 
 - Edit the `.dot` source only, the SVG is a build output never edited by hand.
