@@ -8,7 +8,7 @@ hooks:
       hooks:
         - type: command
           command: >-
-            jq -c 'select(.tool_input.command | test("/review header show "))
+            jq -c 'select(.tool_input.command | test("/review (header show|report format) "))
             | {systemMessage: ("\n" + .tool_response.stdout)}'
 ---
 

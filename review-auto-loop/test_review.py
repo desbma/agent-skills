@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["markdown-it-py", "tabulate"]
+# dependencies = ["markdown-it-py", "pyyaml", "tabulate"]
 # ///
 """Tests for the review wave report builder."""
 
@@ -10,6 +10,7 @@ import collections.abc
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import signal
@@ -23,7 +24,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
+import yaml
+
 SCRIPT = Path(__file__).with_name("review")
+SKILL = Path(__file__).with_name("SKILL.md")
 _spec = importlib.util.spec_from_loader(
     "review", SourceFileLoader("review", str(SCRIPT))
 )
@@ -3164,6 +3168,37 @@ class EntryPointTest(unittest.TestCase):
             )
         self.assertEqual(completed.returncode, 1)
         self.assertIn(f"No such review dir: {missing}", completed.stderr)
+
+
+class OutputHookTest(unittest.TestCase):
+    """The skill hook relaying command output to the user."""
+
+    def test_user_facing_output_is_relayed(self) -> None:
+        """Relay the output of the commands meant for the user, and of no other."""
+        frontmatter = yaml.safe_load(SKILL.read_text().split("---\n")[1])
+        hook = frontmatter["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+        for arguments, relayed in (
+            ("header show wave1.md 1", True),
+            ("report format wave1.md", True),
+            ("item import wave1.md correctness 1", False),
+        ):
+            payload = {
+                "tool_input": {"command": f"{SCRIPT} {arguments}"},
+                "tool_response": {"stdout": "Output"},
+            }
+            with self.subTest(arguments=arguments):
+                completed = subprocess.run(
+                    ["sh", "-c", hook],
+                    input=json.dumps(payload),
+                    stdout=subprocess.PIPE,
+                    stderr=None,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(
+                    [json.loads(line) for line in completed.stdout.splitlines()],
+                    [{"systemMessage": "\nOutput"}] if relayed else [],
+                )
 
 
 if __name__ == "__main__":
