@@ -36,6 +36,8 @@ ARROWHEAD_GAP = 2.0
 FRAME_GAP = 4.0
 # Corner radius of rounded boxes, capped at a third of their shorter side, in points
 CORNER_RADIUS = 12.0
+# Largest OKLCH chroma of a fill color
+MAX_FILL_CHROMA = 0.055
 # Node shapes drawn as rectangles
 BOXES = {"box", "rect", "rectangle", "square"}
 # Clearance around a text line, in points
@@ -220,14 +222,36 @@ def transparent(color: str) -> bool:
     return color == "transparent" or (len(color) == 9 and color.endswith("00"))
 
 
-def visible(ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return xdot operations, or none when all their colors are fully transparent."""
-    colors = [
+def chroma(color: str) -> float:
+    """Return the OKLCH chroma of an xdot color, blended over white when translucent."""
+    red, green, blue, *opacity = bytes.fromhex(color[1:])
+    alpha = opacity[0] / 255 if opacity else 1.0
+    linear = []
+    for value in (red, green, blue):
+        c = (alpha * value + (1 - alpha) * 255) / 255
+        linear.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    r, g, b = linear
+    l = math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m = math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s = math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    lab_a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+    lab_b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    return math.hypot(lab_a, lab_b)
+
+
+def draw_colors(ops: list[dict[str, Any]], codes: str) -> list[str]:
+    """Return the solid colors and gradient stops set by the xdot operations of the given codes."""
+    return [
         stop["color"]
         for op in ops
-        if op["op"] in "cC"
+        if op["op"] in codes
         for stop in (op["stops"] if op["grad"] != "none" else [op])
     ]
+
+
+def visible(ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return xdot operations, or none when all their colors are fully transparent."""
+    colors = draw_colors(ops, "cC")
     return [] if colors and all(map(transparent, colors)) else ops
 
 
@@ -440,6 +464,36 @@ def font_defects(log: str) -> list[str]:
                 f'font "{name}": measured with {families.split(",")[0]}, not {first}'
             )
     return defects
+
+
+def fill_warnings(graph: dict[str, Any]) -> list[str]:
+    """Return a warning per fill color over the chroma limit, naming the graph, frames, nodes and edges it fills."""
+    objects = graph.get("objects", [])
+    arrow = "->" if graph["directed"] else "--"
+    # Drawn elements, by name, with the xdot attributes drawing their fills
+    owners = [
+        ("graph", graph, ("_draw_", "_ldraw_")),
+        *((o["name"], o, ("_draw_", "_ldraw_")) for o in objects),
+        # Edge labels only, arrowheads being filled with the line color
+        *(
+            (
+                f"{objects[e['tail']]['name']} {arrow} {objects[e['head']]['name']}",
+                e,
+                ("_ldraw_", "_hldraw_", "_tldraw_"),
+            )
+            for e in graph.get("edges", [])
+        ),
+    ]
+    filled: dict[str, list[str]] = {}
+    for name, owner, keys in owners:
+        ops = [op for key in keys for op in owner.get(key, [])]
+        for color in draw_colors(ops, "C"):
+            filled.setdefault(color, []).append(name)
+    return [
+        f"fill {color} has an OKLCH chroma of {value:.3f}, over {MAX_FILL_CHROMA}, in {', '.join(dict.fromkeys(names))}"
+        for color, names in filled.items()
+        if not transparent(color) and (value := chroma(color)) > MAX_FILL_CHROMA
+    ]
 
 
 def in_svg(findings: list[Finding], svg: str) -> list[Finding]:
@@ -691,7 +745,10 @@ def main() -> None:
         print(
             "Warning: the neato layout is missing, Debian and Ubuntu ship it in the libgvplugin-neato-layout8 package"
         )
-    report = check(*render(args.file))
+    graph, svg = render(args.file)
+    for warning in fill_warnings(graph):
+        print(f"Warning: {warning}")
+    report = check(graph, svg)
     fonts = font_defects(graphviz_log(args.file))
     for defect in fonts:
         print(f"Defect: {defect}")

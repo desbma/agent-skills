@@ -44,6 +44,8 @@ Show the user a diagram once `dot-check` reports no defects, or say which remain
 - Draw the nodes the user agreed on. When the layout would read better with nodes added, merged or duplicated, propose it rather than doing it.
 - Labels are a few words. Label an edge only when its meaning is not obvious.
 - Give each node role its own style. Add a legend only as a last resort.
+- Draw text, arrows and box outlines in black, or in gray for secondary elements, unless the user asks for color.
+- Fill boxes with pale colors, of an OKLCH chroma close to 0.05, unless the user asks for brighter ones.
 - Draw boxes with rounded corners: set `node [shape=box, style=rounded]` once at the top of the file. A node or role that sets its own `style` replaces the whole list, so repeat `rounded` in it, as in `style="rounded,filled"`.
 - Draw boxes as rectangles clearly wider than tall, about twice or more. Give a box room for its arrows by widening it or aiming them with ports.
 - Leave a margin around the drawing with `pad=0.2` on the graph.

@@ -867,6 +867,54 @@ class MainTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1)
 
+    def test_colorful_fills(self) -> None:
+        """Warn once per color about the fills over the chroma limit, translucent ones blended over white, and succeed."""
+        result = self.run_main("""
+            bgcolor="#d3f9d8";
+            node [style="filled"];
+            a [pos="0,0!", fillcolor="#d3f9d8"]; b [pos="100,0!", fillcolor="#e3d8ff"];
+            c [pos="200,0!", fillcolor="#d3f9d8"]; d [pos="300,0!", fillcolor="lightgrey"];
+            e [pos="400,0!", fillcolor="white:#ff000040"]; f [pos="500,0!", fillcolor="#ff000010"];
+            h [pos="700,0!", fillcolor="#0a0018"];
+            i [pos="800,0!", shape=plain, label=<<table border="0"><tr><td bgcolor="#d3f9d8">one</td><td bgcolor="#d3f9d8">two</td></tr></table>>];
+            subgraph cluster_x {
+                style=filled; fillcolor="#e0d2fd";
+                node [shape=point, style=invis, width=0];
+                x1 [pos="580,-20!"]; x2 [pos="620,20!"];
+            }
+        """)
+        self.assertEqual(
+            result.stdout,
+            "Warning: fill #d3f9d8 has an OKLCH chroma of 0.059, over 0.055, in graph, a, c, i\n"
+            "Warning: fill #e0d2fd has an OKLCH chroma of 0.060, over 0.055, in cluster_x\n"
+            "Warning: fill #ff000040 has an OKLCH chroma of 0.074, over 0.055, in e\n"
+            "Warning: fill #0a0018 has an OKLCH chroma of 0.062, over 0.055, in h\n"
+            "Size: 867 × 49pt, 0 defects, 0 crossings\n",
+        )
+        self.assertEqual(result.returncode, 0)
+
+    def test_colorful_edge_labels(self) -> None:
+        """Warn about the fills of edge labels, not of arrowheads."""
+        result = self.run_main("""
+            a [pos="0,0!"]; b [pos="400,0!"];
+            a -> b [color="#e03131",
+                label=<<table border="0" bgcolor="#d3f9d8"><tr><td>x</td></tr></table>>,
+                headlabel=<<table border="0" bgcolor="#e0d2fd"><tr><td>y</td></tr></table>>,
+                taillabel=<<table border="0" bgcolor="#ff000040"><tr><td>z</td></tr></table>>];
+        """)
+        self.assertEqual(
+            [
+                line
+                for line in result.stdout.splitlines()
+                if line.startswith("Warning:")
+            ],
+            [
+                "Warning: fill #d3f9d8 has an OKLCH chroma of 0.059, over 0.055, in a -> b",
+                "Warning: fill #e0d2fd has an OKLCH chroma of 0.060, over 0.055, in a -> b",
+                "Warning: fill #ff000040 has an OKLCH chroma of 0.074, over 0.055, in a -> b",
+            ],
+        )
+
     def test_font(self) -> None:
         """Print a font drawn with another file than the one measured as a defect, before layout defects, but not one measured and drawn with the font it names, and fail."""
         result = self.run_main("""
