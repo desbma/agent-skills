@@ -16,7 +16,7 @@ Model and effort changes of the agents `review-auto-loop` runs, newest first, ea
 
 ## Replay bench
 
-Rules for replaying past revisions under the reviewer configurations to compare, learned from the 2026-10-18 and 2026-11-28 evals:
+Rules for replaying past revisions under the reviewer configurations to compare, learned from the 2026-10-18, 2026-11-28 and 2026-12-12 evals:
 
 1. **Repositories**: replay revisions of shh, sacad, agent-sandbox and private repositories. A bench on this repository's revisions alone was discarded on 2026-11-28 as unrepresentative.
 2. **Isolation**: give each replayed revision a new change id with `jj duplicate`, and keep the original change id out of every path the reviewer can see. On 2026-10-18, 7 of 20 runs read the original reviews, found through directory names.
@@ -47,6 +47,7 @@ Rules for replaying past revisions under the reviewer configurations to compare,
      - targets text the change did not touch and did not make false
 7. **Skill variants**: judge their items in the same pool as the configurations they compare against, and record their text in the entry.
 8. **Execution**: run the reviewers in parallel, and report quota use as a share of the weekly subscription.
+9. **Builds**: build every workspace before its runs, as production reviewers find the tests already compiled. On 2026-12-12, 39 runs that waited minutes on cold builds were discarded, as the wait may make a reviewer run fewer tests or stop early. Share build artifacts between workspaces only for registry dependencies: cargo takes copied artifacts of the workspace's own packages as fresh for another revision's sources.
 
 Metrics, per run, averaged over every run of a configuration, runs without items included:
 
@@ -55,6 +56,29 @@ Metrics, per run, averaged over every run of a configuration, runs without items
 - **Noise**: the run's items judged not worth the time or wrong.
 - **Reach**: of all the issues worth applying on the domain's revisions, found by any run including those of skill variants, the share a configuration raised in at least one of its runs. It drops when added runs find new issues.
 - **Cost**: the run's price at API rates, from its hax session.
+
+## 2026-12-12
+
+- **Agent**: correctness and tests reviewers.
+- **Trigger**: release of GPT 6.3 Astra; the user: "should we switch some review domains to astra 6.3 ?", then, on the noise of its xhigh runs: "what about thinking levels ? we had cases before where lowering it made the model less noisy".
+- **Method**: the replay bench on 20 correctness and 20 tests revisions, each domain with 10 of shh, 3 of sacad, 3 of agent-sandbox and 4 of a private repository, all first reviewed by GPT 6 Astra xhigh. 7 correctness and 4 tests revisions had no past item. One run per configuration and revision, to fit the quota the user set: the GPT 6 Astra xhigh figures are the revisions' first production runs, and GPT 6.3 Astra ran at xhigh, then at high. The 11 tests revisions first reviewed in a later wave got the earlier waves' reports as previous reviews. Judged by Claude Opus 5.5 subagents, the high runs in a second round against the issues of the first.
+- **Results**, per run, with the share of items that are worthwhile issues:
+
+  | Domain, reviewer | Items | Worthwhile | Share | Noise | Reach | Cost |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | correctness, GPT 6 Astra xhigh | 1.20 | 0.75 | 62% | 0.45 | 56% | $1.88 |
+  | correctness, GPT 6.3 Astra xhigh | 6.00 | 1.25 | 21% | 4.75 | 93% | $2.67 |
+  | correctness, GPT 6.3 Astra high | 4.15 | 1.00 | 24% | 3.15 | 74% | $1.53 |
+  | tests, GPT 6 Astra xhigh | 1.90 | 1.40 | 74% | 0.50 | 61% | $1.52 |
+  | tests, GPT 6.3 Astra xhigh | 4.40 | 2.15 | 49% | 2.25 | 93% | $2.09 |
+  | tests, GPT 6.3 Astra high | 3.85 | 1.75 | 45% | 2.10 | 76% | $1.20 |
+
+  - GPT 6 Astra's items are the past items themselves, so the user's decisions judged all of them. Over issues judged on the criteria alone, GPT 6.3 Astra xhigh adds 0.50 worthwhile correctness issue per run, 4 of its 10 such issues on one revision and following from a fix the user applied, and 0.90 tests issue per run.
+  - On the 7 correctness revisions without past item, GPT 6.3 Astra xhigh raised 4.71 items per run for 0.29 worthwhile issue.
+  - GPT 6.3 Astra xhigh wrote a median of 10,383 output tokens per run, against 5,382 for GPT 6 Astra xhigh. At high, correctness noise fell by a third and worthwhile issues by a fifth, while tests noise barely moved and worthwhile issues fell by 0.40 per run. One worthwhile issue of the high runs was missing from the other two configurations.
+  - Median duration: 3.7 min for the production runs, 6.8 min on correctness and 5.5 min on tests for GPT 6.3 Astra xhigh, 3.2 and 2.2 min at high.
+  - The xhigh runs took the weekly quota from 10% to 19%, the high runs from 19% to 23%. The 39 discarded cold-build runs had used about 10% before.
+- **Decision**: tests reviewer from GPT 6 Astra xhigh to GPT 6.3 Astra xhigh in `tuynxqvt`, the session's recommendation, which the user took to "see with usage". Correctness reviewer stays on GPT 6 Astra xhigh, as the session proposed.
 
 ## 2026-11-28
 
