@@ -30,7 +30,7 @@ Keep the document's plan unless it fails these checks or such a solution exists.
 
 ## Decisions
 
-Settle by yourself every choice that the facts, the project's conventions and the user's recorded preferences settle. Put a decision to the user only when it hinges on their preference and every option carries a real cost, like breaking an interface, adding a dependency, or trading speed for simplicity; a missing fact is never a reason to ask. Raise all such decisions in one message once the investigation is done, each with its options, their costs, and your recommendation first. Wait for the answers, then verify the path they lead to like any other before writing it.
+Settle by yourself every choice that the facts, the project's conventions and the user's recorded preferences settle. Put a decision to the user only when it hinges on their preference and every option carries a real cost, like breaking an interface, adding a dependency, or trading speed for simplicity; a missing fact is never a reason to ask. Raise all such decisions in one message once the investigation is done, each with its options, their costs, and your recommendation first. State the problem and each option so that someone who never read the document can follow them, without referring to its plan, options or steps. Wait for the answers, then verify the path they lead to like any other before writing it.
 
 ## The appended section
 
@@ -53,4 +53,10 @@ Write it with these rules:
 
 ## Report
 
-When done, give the user the document's absolute path, whether its plan holds or was replaced, and the finding that decided it, in a few lines.
+When done, give the user, in this order:
+
+1. One line: whether the plan holds or was replaced, and the finding that decided it.
+2. The path forward in a few sentences that someone who never read the document can follow: what will behave differently, a before/after example of that behavior, and what it costs. Do not refer to the document's plan, its options or its steps.
+3. The document's absolute path.
+
+Add only what the user must act on, like a choice you settled that they may want to overrule. Leave out other findings, experiments and scratch paths: the section holds them.
