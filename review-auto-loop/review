@@ -60,7 +60,7 @@ PHASE_DOMAINS = {
 RUNNING_STR = "▶ running"
 
 DEFAULT_REVSET = "latest(::@ & ~empty())"
-CAP_SCALES = dict.fromkeys(PHASE_DOMAINS["A"], ((100, 2), (1000, 3), (5000, 4)))
+CAP_SCALES = dict.fromkeys(PHASE_DOMAINS["A"], ((200, 2), (1000, 3), (5000, 4)))
 
 REVIEWERS = {
     Domain.CORRECTNESS: Reviewer("gpt-6-astra", "xhigh", "GPT 6 Astra"),

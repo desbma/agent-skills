@@ -464,8 +464,8 @@ class LoopCapsTest(unittest.TestCase):
         """Scale the correctness and readability caps with the lines the change adds."""
         for insertions, cap in (
             (0, 1),
-            (99, 1),
-            (100, 2),
+            (199, 1),
+            (200, 2),
             (999, 2),
             (1000, 3),
             (5000, 4),
@@ -1035,7 +1035,7 @@ class WaveTest(WaveFixture):
         """Keep the full cap of a domain no earlier wave ran, a wave excluding it not counting as running it."""
         review_dir = Path(self.review_dir, "yet-to-run")
         review_dir.mkdir()
-        self.jj["diff_summary"].return_value = "2 files changed, 100 insertions(+)"
+        self.jj["diff_summary"].return_value = "2 files changed, 200 insertions(+)"
         self.formatted_empty_wave(review_dir, "correctness")
         self.formatted_empty_wave(review_dir, "A", "--cap", "readability=0")
         third = Path(self.run_init(review_dir, "A").splitlines()[1])
@@ -1114,7 +1114,7 @@ class WaveTest(WaveFixture):
         """Run phase A on a first wave naming no domain, when a chain runs more than once."""
         review_dir = Path(self.review_dir, "larger")
         review_dir.mkdir()
-        self.jj["diff_summary"].return_value = "2 files changed, 100 insertions(+)"
+        self.jj["diff_summary"].return_value = "2 files changed, 200 insertions(+)"
         self.assertEqual(
             self.run_init(review_dir).splitlines()[2:], ["correctness", "readability"]
         )
