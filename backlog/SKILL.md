@@ -65,7 +65,7 @@ The item is the one the user names, otherwise the first unchecked item of the in
 
 ### Record new items
 
-A finding made while working on an item joins the item it is logically attached to when both share one change. Otherwise it becomes a new item, with the next unused ID, inserted right after the item it is attached to, or where the user says. Write its file with what is known, and update the counter. A review finding the user defers is recorded the same way.
+While working on an item or reviewing it, you may find something else to fix. If it belongs in the same change as an open item, add it to that item's file. Otherwise, create a new item yourself, even when told to edit only the current item's file, unless a closed item already covers it. Give it the next unused ID and insert it right after the item it relates to, right before if that item depends on it, or where the user says. Write its file with what is known, update the counter, and tell the user its ID and title. A review finding the user defers is recorded the same way.
 
 ### Close an item
 
