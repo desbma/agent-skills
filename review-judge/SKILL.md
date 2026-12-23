@@ -49,6 +49,8 @@ An unreachable defect usually takes the blunt fix: refuse the state outright whe
 
 Between two courses of equal merit, prefer the one reducing line count in production code, and the one maintaining or increasing coverage in test code. Line count never blocks a widening that is a genuine improvement.
 
+A course that changes tests follows the `## Test scope` section of `../review-common.md`.
+
 None of these is ever sufficient on its own to drop an otherwise valid improvement, though each may form part of a case:
 
 - *the linter would warn if we do this* — linters help us write better code; we never make the code worse for them.

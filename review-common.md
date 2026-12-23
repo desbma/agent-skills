@@ -46,6 +46,13 @@ Each item of a previous review may be annotated with the decision the user made 
 
 Leave the working tree as you found it: keep the artifacts the repository ignores where they are, write the others outside it, and delete the ones that land in it anyway, never a file your own commands did not create. For example, reuse a Cargo `target/` dir the repository ignores rather than redirect it; where `.coverage` is not ignored, point coverage.py at a `COVERAGE_FILE` outside the tree.
 
+## Test scope
+
+For any item that changes tests:
+
+- Merge tests that repeat the same steps, as a table or as contrasting cases of one behavior. Keep them separate when the merged body would branch on the case, or when they check unrelated behaviors; a helper can still share their setup.
+- Extend an existing test when the new check belongs to the behavior it covers, or when a separate test would repeat a costly setup, like starting a server or filling a database. Otherwise, add a separate test.
+
 ## Output
 
 Your final message is the review and nothing else, with no preamble and no recap.

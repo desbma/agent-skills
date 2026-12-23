@@ -66,6 +66,8 @@ The proposal carries the course of action, never empty:
 - `decline` — no change, the tail saying why
 - `your-call` — a choice that is genuinely the user's; each tail argument states one option, so a reply can name it
 
+A proposal that changes tests follows the `## Test scope` section of `<SKILL_DIR>/../review-common.md`.
+
 The two are independent. An item whose claim holds still gets `decline` when the fix costs more than the flaw it closes; one whose claim does not hold still gets `apply-with-changes` when checking it uncovered a different, real change. Outside `your-call` the proposal never hedges: "worth doing, or skip" is not a proposal, it is `apply-with-changes` or `your-call`.
 
 The delta an `apply-with-changes` carries is counted, not carried over: the item's own estimate covers the fix the reviewer wrote, and the proposal is a different change. Count that change against the code as it stands, as two net line counts, production and tests, each the lines it adds minus those it removes. Test code is test files and modules, inline test blocks such as Rust `#[cfg(test)]` modules, fixtures and test data; everything else is production, documentation files included. A comment counts with the code it sits in. A change rewriting lines in place counts `0`. A `your-call` option that departs from the item states both counts the same way, inside the option's text: `production +3 lines, tests 0 lines`.
