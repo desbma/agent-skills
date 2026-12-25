@@ -30,6 +30,18 @@ Find documentation that:
 
 Also report comments and docstrings that break the rules of the "Comment and docstring style" section of `AGENTS.md`.
 
+## Wording
+
+Do this last, as a separate pass. List every sentence of documentation, comment and docstring the change adds or rewrites. In a temporary file, write one line for each: its location, `REPORT` or `KEEP`, and the rewrite if reported. Report:
+
+- a qualifier that adds no fact, or a roundabout one that a plain word can replace: "written in a file of its own" → "written in a separate file"
+- a verb too general to tell what the code does: "a module that carries the retry logic" → "retries failed requests"
+- a chain of nouns the reader must unpack to find what is being named: "the timeout from the config of its client" → "the client's configured timeout"
+
+The examples illustrate patterns that occur with many other words. The same words are fine where they state a fact, as in "each worker opens its own connection".
+
+Report a sentence only when the rewrite is shorter or plainer and keeps every fact the reader needs. Group all of them in a single `minor` item, as before/after pairs.
+
 ## Guidelines
 
 - Quote both the code and the documentation that contradict each other

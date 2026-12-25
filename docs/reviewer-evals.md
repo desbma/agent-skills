@@ -2,7 +2,7 @@
 
 # Reviewer evals
 
-Model and effort changes of the agents `review-auto-loop` runs, newest first, each with the evaluation behind it. Revisions are jj change ids.
+Model, effort and skill changes of the agents `review-auto-loop` runs, newest first, each with the evaluation behind it. Revisions are jj change ids.
 
 ## Terms
 
@@ -42,7 +42,7 @@ Rules for replaying past revisions under the reviewer configurations to compare,
      - text the change added breaks a comment and docstring rule of the user's instructions or of the repository's `AGENTS.md`
    - Docs, not worth the time:
      - adds a qualifier, a precision or a case the reader does not need to text that is not false
-     - lengthens or rewords documentation that is correct
+     - lengthens documentation that is correct, or rewords it without making it shorter or plainer
      - documents what a name or signature already says
      - targets text the change did not touch and did not make false
 7. **Skill variants**: judge their items in the same pool as the configurations they compare against, and record their text in the entry.
@@ -56,6 +56,31 @@ Metrics, per run, averaged over every run of a configuration, runs without items
 - **Noise**: the run's items judged not worth the time or wrong.
 - **Reach**: of all the issues worth applying on the domain's revisions, found by any run including those of skill variants, the share a configuration raised in at least one of its runs. It drops when added runs find new issues.
 - **Cost**: the run's price at API rates, from its hax session.
+
+## 2026-12-25
+
+- **Agent**: docs reviewer.
+- **Trigger**: the user, wanting the docs review to propose rewording "common llm slop wording", like "a xxx of its own", and unsure how to detect it "since the review will be made by a similar slop machine".
+- **Method**: not the replay bench. Each fixture was one revision adding real files of shh, with two planted factual errors, and real target phrases chosen before the runs. Two runs per configuration, on the same 3 files unless stated. The rewrites were not judged worthwhile or noise.
+- **Results**, for the "Wording" section of `review-docs/SKILL.md` under several openings:
+  - Phrase A is "A path below another one gets no mount of its own", phrase B "Get the process whose directory a path is an entry of, in the procfs below a root or the host's". The columns count the runs reporting each, then give each run's wording rewrites, and the costs in increasing order.
+
+    | Opening | Reviewer | A | B | Rewrites | Cost |
+    | --- | --- | --- | --- | --- | --- |
+    | no section | GPT 6.1 Sol high | 0 of 2 | 0 of 2 | 0, 0 | $0.24, $0.25 |
+    | check one sentence at a time | GPT 6.1 Sol high | 0 of 2 | 0 of 2 | 1, 2 | $0.23, $0.26 |
+    | check one sentence at a time | GPT 6.1 Sol xhigh | 0 of 2 | 1 of 2 | 2, 1 | $0.34, $0.38 |
+    | print all sentences, then check | GPT 6.1 Sol high | 0 of 2 | 1 of 2 | 5, 2 | $0.35, $0.35 |
+    | write a verdict per sentence | GPT 6.1 Sol high | 2 of 2 | 1 of 2 | 14, 8 | $0.37, $0.52 |
+    | write a verdict per sentence | GPT 6.2 Sol high | 1 of 2 | 1 of 2 | 15, 23 | $0.48, $0.52 |
+    | write a verdict per sentence | GPT 6.2 Sol xhigh | 2 of 2 | 1 of 2 | 25, 6 | $0.60, $0.65 |
+    | write a verdict per sentence | GPT 6.3 Astra low | 0 of 2 | 1 of 2 | 6, 5 | $0.87, $1.03 |
+    | write a verdict per sentence | GPT 6.3 Astra medium | 0 of 2 | 1 of 2 | 9, 11 | $0.98, $1.02 |
+
+  - Given only the section and 8 comments to rule on one by one, GPT 6.1 Sol high reported A and B in 3 of 3 runs. The session logs of the "print all sentences" runs show reviewers that listed and read every comment, then wrote the review without ruling on each.
+  - On 3 other files, with a verdict per sentence, GPT 6.1 Sol high reported both noun chains chosen as targets in 2 of 2 runs, and "gets no mount of its own" in none, with 16 and 23 rewrites.
+  - Every run on these 6 files found both planted errors, and none reported the phrases listed as legitimate, like "the caller's own thread group".
+- **Decision**: "Wording" section added to `review-docs/SKILL.md` in `otzssyqr`, with a verdict per sentence and all rewrites in a single item, approved by the user. Model and effort unchanged. The user takes or leaves that item as a whole, and relies on the assessor and the judge to correct its rewrites.
 
 ## 2026-12-12
 
