@@ -1,0 +1,8 @@
+[tool.ruff]
+# Python scripts without a .py extension
+extend-include = [
+  "dot-diagrams/dot-check",
+  "dot-diagrams/svg-dark",
+  "review-auto-loop/review",
+  "web-search/web-search",
+]

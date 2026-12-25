@@ -21,18 +21,45 @@ When a request for a new diagram leaves its shape open, settle it with a sketch 
   	dot -Tsvg $< -o $@
   ```
 
-- Gitignore the SVG, unless a Markdown file hosted on a public forge embeds it: then commit it, so the forge renders it inline.
+- Gitignore the SVG, unless a Markdown file hosted on a public forge embeds it: then build a light and a dark SVG from the same `.dot`, and commit both. Replace the Makefile rules above with:
+
+  ```make
+  sources := $(wildcard *.dot)
+
+  all: $(sources:.dot=-light.svg) $(sources:.dot=-dark.svg)
+
+  %-light.svg: %.dot
+  	dot -Gbgcolor=transparent -Tsvg $< -o $@
+
+  %-dark.svg: %-light.svg svg-dark
+  	./svg-dark $< $@
+  ```
+
+  Copy `<skill-dir>/svg-dark` next to the Makefile, where `<skill-dir>` is the directory you read this file from. It computes the dark colors from the light ones: set only the light colors, in the `.dot`.
+
+  Embed them with:
+
+  ```html
+  <a href="name-light.svg">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="name-light.svg">
+      <img src="name-dark.svg" alt="...">
+    </picture>
+  </a>
+  ```
 
 ## Check
 
 After every change, run `make`, then:
 
-1. Run `<skill-dir>/dot-check name.dot`, where `<skill-dir>` is the directory you read this file from. It prints warnings, then the defects, then the crossings between arrows, then the SVG's size. Positions are in points from the SVG's top left corner. It exits with status 1 on defects. Set the layout engine and its options in the `.dot` file, not on the build's command line.
+1. Run `<skill-dir>/dot-check name.dot`. It prints warnings, then the defects, then the crossings between arrows, then the SVG's size. Positions are in points from the SVG's top left corner. It exits with status 1 on defects. Set the layout engine and its options in the `.dot` file, not on the build's command line.
 2. Look at the result: rasterize the SVG itself with `rsvg-convert --dpi-x=72 --dpi-y=72 name.svg -o <scratchpad>/name.png`, not `dot -Tpng`, which draws with Graphviz's own renderer and fonts. When its look depends on the page embedding it (for example a slide), screenshot that page with a headless browser instead. The PNG is for your own check, show the user the SVG. Zoom on dense areas and crop: images are scaled down before you see them, and a gap of a few points disappears in a full view. `rsvg-convert` zooms and crops in one command, with a negative offset and a page size in pixels after the zoom. At 72 dpi, a point is a pixel before the zoom: a position (x, y) printed by `dot-check` lands at (z·x, z·y)px in a render zoomed z times. For example, this takes the 60 × 40pt area around (188, 167) of a 4× render:
 
    ```sh
    rsvg-convert --dpi-x=72 --dpi-y=72 -z 4 --left=-632px --top=-588px --page-width=240px --page-height=160px name.svg -o <scratchpad>/crop.png
    ```
+
+With a light and a dark SVG, run `dot-check` once, on `name.dot`, then step 2 on `name-light.svg` and on `name-dark.svg`, the latter with `--background-color='#0d1117'`.
 
 Show the user a diagram once `dot-check` reports no defects, or say which remain and why.
 
