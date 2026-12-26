@@ -344,7 +344,7 @@ class RenderProseTest(unittest.TestCase):
         """Ids and tags inside a fenced block are left alone, whatever the fence."""
         lines = ["```", "C7", "```", "~~~", "C7", "~~~", "````", "```", "C7", "````"]
         self.assertEqual(review.render_prose([*lines, "C7"], TARGETS), [*lines, LINKED])
-        fenced = ["```html", "<details>", "```"]
+        fenced = ["```html", "``` (C7)", "<details>", "~~~", "<details>", "````  "]
         self.assertEqual(
             review.render_prose([*fenced, "<details>"], TARGETS),
             [*fenced, "`<details>`"],
@@ -1221,6 +1221,63 @@ class WaveTest(WaveFixture):
             text,
         )
 
+    def test_a_multiline_proposal_keeps_its_code_block(self) -> None:
+        """Preserve a proposal's code block, link the ids around it, and write the delta below the proposal."""
+        self.capture("correctness", 1)
+        identifier = self.imported("correctness")[0]
+        block = "```rust\nlet x: Vec<u8>; // C2\n```"
+        linked = "[C2](#c2-run-1-item-2)"
+        counts = ("--delta-lines-prod", 0, "--delta-lines-tests", 1)
+        delta = "(production 0 lines, tests +1 line)"
+        for proposal, tail, expected in (
+            (
+                "apply-with-changes",
+                [*counts, f"Add:\n\n{block}"],
+                f"apply with changes — Add:\n\n{block}\n\n{delta}",
+            ),
+            (
+                "apply-with-changes",
+                [*counts, "Add:\n- C2"],
+                f"apply with changes — Add:\n- {linked}\n\n{delta}",
+            ),
+            (
+                "decline",
+                [f"Covered by:\n\n{block}\n\nSee C2."],
+                f"decline — Covered by:\n\n{block}\n\nSee {linked}.",
+            ),
+            (
+                "your-call",
+                [f"Add:\n\n{block}", "Use C2."],
+                f"your call:\n\n- (a) Add:\n\n{block}\n- (b) Use {linked}.",
+            ),
+        ):
+            with self.subTest(expected=expected):
+                self.assess(identifier, *tail, proposal=proposal)
+                self.assertIn(f"**Proposal**: {expected}\n", self.report.read_text())
+
+    def test_a_text_leaving_a_code_block_open_is_refused(self) -> None:
+        """Refuse an assessment or a reasoning that leaves a code block open, before writing anything."""
+        self.capture("correctness", 1)
+        identifier = self.imported_assessed("correctness")[0]
+        before = self.report.read_text()
+        block = "```rust\nlet x = 1;\n```"
+        unclosed = "Like:\n\n```rust\nlet x = 1;"
+        for name, write in (
+            ("decline", lambda: self.assess(identifier, block, proposal="decline")),
+            (
+                "option",
+                lambda: self.assess(identifier, "leave", block, proposal="your-call"),
+            ),
+            ("analysis", lambda: self.assess(identifier, stdin=unclosed)),
+            ("reasoning", lambda: self.decide(identifier, reasoning=unclosed)),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(SystemExit, "leaves a code block open"),
+            ):
+                write()
+            self.assertEqual(self.report.read_text(), before)
+
     def test_assess_revises_the_estimate_of_an_apply(self) -> None:
         """Take a delta on an apply only as a revision of the item's estimate, a revision to zero included."""
         self.capture("correctness", 1)
@@ -2081,6 +2138,11 @@ class JudgeCheckTest(unittest.TestCase):
             "**C1**: agree\n\n**C2**: agree\n\n**R1**: option b\n\n"
             "As in:\n\n```markdown\n**C1**: disagree, decline\n```\n"
         )
+
+    def test_a_judgment_leaving_a_code_block_open_is_refused(self) -> None:
+        """Refuse a judgment whose last code block is never closed."""
+        with self.assertRaisesRegex(SystemExit, "leaves a code block open"):
+            self.check(f"{self.WHOLE}\n```rust\nlet x = 1;\n")
 
     def test_prose_reading_as_the_report_structure_is_refused(self) -> None:
         """Refuse prose carrying a line the wave report would read as its own structure."""

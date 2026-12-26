@@ -429,19 +429,27 @@ def read_metadata(report: Path) -> ReportMetadata:
     )
 
 
-def outside_fences(lines: list[str]) -> list[bool]:
+def outside_fences(lines: list[str]) -> collections.abc.Iterator[bool]:
     """Mark the lines sitting outside every code fence, the fence lines counting as inside."""
-    outside: list[bool] = []
     marker = ""
     for line in lines:
         fence = FENCE_RE.match(line)
-        opening = "" if fence is None else fence.group(1)
-        outside.append(not marker and not opening)
+        candidate = "" if fence is None else fence.group(1)
+        yield not marker and not candidate
         if not marker:
-            marker = opening
-        elif opening[:1] == marker[0] and len(opening) >= len(marker):
+            marker = candidate
+        elif candidate.startswith(marker) and line.strip() == candidate:
             marker = ""
-    return outside
+
+
+def check_fences(lines: list[str]) -> None:
+    """Fail when the text leaves a code block open."""
+    *_, closed = outside_fences([*lines, ""])
+    if not closed:
+        raise SystemExit(
+            "The text leaves a code block open: "
+            "close every fence, and start no proposal with one"
+        )
 
 
 def reviewer_item_spans(text: str) -> dict[int, tuple[int, int]]:
@@ -706,6 +714,7 @@ def span_line(line: str, targets: dict[str, str]) -> str:
 
 def render_prose(lines: list[str], targets: dict[str, str]) -> list[str]:
     """Render the report's own prose, leaving the lines that carry its generated structure alone."""
+    check_fences(lines)
     return [
         line
         if not outside or line.startswith((">", "#", "- ["))
@@ -1293,6 +1302,7 @@ def item_proposals(lines: list[str]) -> dict[str, tuple[str, list[str]]]:
 
 def check_judgment(proposals: dict[str, tuple[str, list[str]]], capture: Path) -> None:
     """Fail unless the judgment names one action on each item of the wave, and on nothing else."""
+    check_fences(capture.read_text().splitlines())
     blocks = judge_blocks(capture)
     name = capture.name.removesuffix(RUNNING_SUFFIX)
     if missing := sorted(set(proposals) - set(blocks)):
@@ -1497,28 +1507,26 @@ def delta_text(production: int, tests: int) -> str:
     return f"production {count_text(production)}, tests {count_text(tests)}"
 
 
-def proposal_lines(args: argparse.Namespace) -> list[str]:
+def proposal_text(args: argparse.Namespace) -> str:
     """Render the proposal: its verdict, then the tail that verdict takes."""
+    label = f"**Proposal**: {args.proposal}"
     if args.proposal is Proposal.APPLY:
         counts = (args.delta_lines_prod, args.delta_lines_tests)
         if counts == (None, None):
-            return [f"**Proposal**: {args.proposal}"]
+            return label
         if None in counts:
             raise SystemExit(
                 "A revised estimate gives both --delta-lines-prod and --delta-lines-tests"
             )
-        revised = f"revised estimate: {delta_text(*counts)}"
-        return [f"**Proposal**: {args.proposal} ({revised})"]
+        return f"{label} (revised estimate: {delta_text(*counts)})"
     if args.proposal is Proposal.APPLY_WITH_CHANGES:
         delta = delta_text(args.delta_lines_prod, args.delta_lines_tests)
-        return [f"**Proposal**: {args.proposal} — {args.action} ({delta})"]
+        separator = "\n\n" if "\n" in args.action else " "
+        return f"{label} — {args.action}{separator}({delta})"
     if args.proposal is Proposal.DECLINE:
-        return [f"**Proposal**: {args.proposal} — {args.reason}"]
-    return [
-        f"**Proposal**: {args.proposal}:",
-        "",
-        *(f"- {option}" for option in lettered_options(args)),
-    ]
+        return f"{label} — {args.reason}"
+    options = "\n".join(f"- {option}" for option in lettered_options(args))
+    return f"{label}:\n\n{options}"
 
 
 def should_read_stdin() -> bool:
@@ -1529,7 +1537,7 @@ def should_read_stdin() -> bool:
 
 def cmd_item_assess(args: argparse.Namespace) -> None:
     """Write the claim, its analysis and the proposal below a quoted item."""
-    proposal = proposal_lines(args)
+    proposal = proposal_text(args)
     if not should_read_stdin():
         raise SystemExit("The analysis comes from stdin")
     analysis = sys.stdin.read().strip()
@@ -1560,7 +1568,7 @@ def cmd_item_assess(args: argparse.Namespace) -> None:
         "",
         *analysis.splitlines(),
         "",
-        *proposal,
+        *proposal.splitlines(),
     ]
     kept = lines[:quote_end]
     assessed = splice(kept, len(kept), render_prose(block, anchor_targets(metadata)))
