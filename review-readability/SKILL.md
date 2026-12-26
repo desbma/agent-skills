@@ -28,6 +28,7 @@ The work of updating tests is never an argument against a simplification: if cod
 ## Opportunity examples
 
 - Delete a special case that earns nothing: a branch, parameter or abstraction handling a state the production code cannot reach, a generalization with a single caller, or configurability nothing varies
+- In text an agent follows, cut a justification that does not change what the agent does
 - Factor similar code together
 - Rely on existing standard library code rather than custom code
 - Use idiomatic, self-documenting interfaces; for example, Python `__str__` or Rust `Display` rather than a custom `to_string` method
