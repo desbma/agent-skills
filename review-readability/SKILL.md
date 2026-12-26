@@ -51,6 +51,8 @@ The work of updating tests is never an argument against a simplification: if cod
 
 Rank the items that remove the most lines first.
 
+Never save lines by making a type able to represent invalid states.
+
 When proposing to delete code as unneeded, show what makes the state impossible: an invariant, a type, or the complete set of call sites. Without it, drop the item.
 
 When proposing to move code into another existing type or module, name the responsibility that target holds, from its name, docstring and current members, and show the moved code falls within it. A general-purpose type does not take on a meaning that only one of its uses carries. Without that, drop the item, whatever lines it saves.

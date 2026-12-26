@@ -47,6 +47,8 @@ When one course resolves several items, recommend it on the item it most directl
 
 An unreachable defect usually takes the blunt fix: refuse the state outright where it would arise, instead of the recovery a reachable one would need. Where nothing reaches it at all, the item may be real and still out of scope; say which, and decline it.
 
+**Is it strongly typed?** Prefer the course whose types make invalid states impossible, even if it adds lines or no caller produces those states today.
+
 Between two courses of equal merit, prefer the one reducing line count in production code, and the one maintaining or increasing coverage in test code. Line count never blocks a widening that is a genuine improvement.
 
 A course that changes tests follows the `## Test scope` section of `../review-common.md`.
