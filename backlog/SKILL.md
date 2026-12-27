@@ -48,7 +48,7 @@ An item with nested items, like 2, is a group: its file holds the context its it
 
 ## Rules
 
-- An item's ID and file name are set when it is created and never change, and an ID is never reused. Reorder items by moving their lines in the index.
+- An item's ID and file name are set when it is created and never change, and an ID is never reused: a new one follows the highest ID of all the backlogs of the handoff dir. Reorder items by moving their lines in the index.
 - Set an item's priority when you create it, then change it only with the user's agreement.
 - Re-read the index right before each edit, and change only the lines your edit concerns: other agents may be editing it at the same time.
 - The shared files grow by one index line per item, and nothing else. Rewrite `context.md` and the reference files in place when what they hold changes; what concerns a single item goes in its file, never in the index, `context.md` or a reference file.
@@ -64,7 +64,7 @@ When the handoff dir holds several backlogs and the request does not say which, 
 
 ### Start a backlog
 
-Build the backlog from the conversation, or from the document the user names. Name it as the user does, otherwise with a few kebab-case words naming the list. When the source labels its items with unique numbers, keep them as IDs; number the other items from the next unused ID, and rewrite cross-references to the new IDs. Close the items the source marks as done, as in [Close an item](#close-an-item). When the source sits at the path of the new index, read it in full before writing over it.
+Build the backlog from the conversation, or from the document the user names. Name it as the user does, otherwise with a few kebab-case words naming the list. Number the items from the next unused ID, and rewrite cross-references to the new IDs. Close the items the source marks as done, as in [Close an item](#close-an-item). When the source sits at the path of the new index, read it in full before writing over it.
 
 Then give the user the absolute path of the index, and its counter.
 
@@ -78,7 +78,7 @@ The item is the one the user names, otherwise the first unchecked item of the in
 
 ### Record new items
 
-While working on an item or reviewing it, you may find something else to fix. If it belongs in the same change as an open item, add it to that item's file. Otherwise, create a new item yourself, even when told to edit only the current item's file, unless a closed item already covers it. Give it the next unused ID and a priority. Insert its line where the user says, otherwise right before the first open item that depends on it or has a lower priority, or after the last open item; nest it only in a group whose context it shares. Write its file with what is known, update the counter, and tell the user its ID, title and priority. A review finding the user defers is recorded the same way.
+While working on an item or reviewing it, you may find something else to fix. If it belongs in the same change as an open item, add it to that item's file. Otherwise, create a new item yourself, in the backlog whose scope covers it, even when told to edit only the current item's file, unless a closed item already covers it. Give it the next unused ID and a priority. Insert its line where the user says, otherwise right before the first open item that depends on it or has a lower priority, or after the last open item; nest it only in a group whose context it shares. Write its file with what is known, update the counter, and tell the user its ID, title and priority. A review finding the user defers is recorded the same way.
 
 ### Close an item
 
