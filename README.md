@@ -1,3 +1,5 @@
+<!-- rumdl-disable-file MD033 -->
+
 # Agent skills
 
 [![CI checks](https://img.shields.io/github/actions/workflow/status/desbma/agent-skills/ci.yml?label=checks)](https://github.com/desbma/agent-skills/actions)
@@ -44,14 +46,12 @@ Once the main agent has assessed every item of a wave, `review-judge`, unless di
 
 The user keeps the final say: the recommendation is only each item's default, and they pick item by item. The main agent applies the picks, the user squashes them, then chooses to repeat the wave's domains or move to the other phase. Every default can be overridden along the way: the domains a wave runs, the cap of each chain, and whether a wave is judged at all.
 
-<!-- rumdl-disable MD033 -->
 <a href="docs/review-auto-loop-light.svg">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/review-auto-loop-light.svg">
     <img src="docs/review-auto-loop-dark.svg" alt="Review workflow">
   </picture>
 </a>
-<!-- rumdl-enable MD033 -->
 
 ### Review agents
 

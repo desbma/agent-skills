@@ -48,6 +48,8 @@ When a request for a new diagram leaves its shape open, settle it with a sketch 
   </a>
   ```
 
+  If `rumdl check` then reports the inline HTML, add `<!-- rumdl-disable-file MD033 -->` at the top of the Markdown file.
+
 ## Check
 
 After every change, run `make`, then:
