@@ -57,6 +57,7 @@ When done, give the user, in this order:
 
 1. One line: whether the plan holds or was replaced, and the finding that decided it.
 2. The path forward in a few sentences that someone who never read the document can follow: what will behave differently, a before/after example of that behavior, and what it costs. Do not refer to the document's plan, its options or its steps.
-3. The document's absolute path.
+3. One line: a rough estimate of the lines the path forward adds and removes, with production and test code counted separately when it touches both, like `~ +40/-10 prod, ~ +100/-0 tests`.
+4. The document's absolute path.
 
 Add only what the user must act on, like a choice you settled that they may want to overrule. Leave out other findings, experiments and scratch paths: the section holds them.
