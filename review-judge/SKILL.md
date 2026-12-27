@@ -17,6 +17,8 @@ The prompt names every input as a path. Read them all before judging anything.
 - **The change summary**, prose describing what the change does.
 - **The wave reports of earlier waves** of the same review, when the prompt names any. They carry each past item, its assessment, and the decision the user made about it.
 
+Read the convention files your global instructions name for the languages the diff touches.
+
 ## Scope
 
 **The assessment is taken as settled.** The reviewer raised the item and the assessor checked what survives of it, down to nothing at all. Do not re-derive it, do not re-run its reasoning, do not go looking for defects nobody raised — though a defect the assessor left standing may be widened: the same shape elsewhere, or the general case the item is one instance of.
@@ -53,11 +55,13 @@ Between two courses of equal merit, prefer the one reducing line count in produc
 
 A course that changes tests follows the `## Test scope` section of `../review-common.md`.
 
-None of these is ever sufficient on its own to drop an otherwise valid improvement, though each may form part of a case:
+None of these is ever sufficient on its own to drop or weaken an otherwise valid improvement, though each may form part of a case:
 
 - *the linter would warn if we do this* — linters help us write better code; we never make the code worse for them.
 - *this refactor would lose the docstring information* — docstrings and comments describe the code, they are not a reason to shape it.
 - *a test pins this behaviour, so the behaviour must not change* — tests pin and document behaviour so it does not move by accident, but that behaviour may not be a goal, or even desirable. Read the reviewed change's intent, and question existing tests when they look like they are holding back an improvement.
+- *this test failed before the fix* — if the change deleted the code that caused the bug, the test guards nothing.
+- *the change spreads to more of the code* — how far it reaches does not say whether the result is better.
 - and any argument of the same kind: one that defends the code as it stands without weighing what the improvement is worth.
 
 ## Length
