@@ -78,7 +78,7 @@ The item is the one the user names, otherwise the first unchecked item of the in
 
 ### Record new items
 
-While working on an item or reviewing it, you may find something else to fix. If it belongs in the same change as an open item, add it to that item's file. Otherwise, create a new item yourself, in the backlog whose scope covers it, even when told to edit only the current item's file, unless a closed item already covers it. Give it the next unused ID and a priority. Insert its line where the user says, otherwise right before the first open item that depends on it or has a lower priority, or after the last open item; nest it only in a group whose context it shares. Write its file with what is known, update the counter, and tell the user its ID, title and priority. A review finding the user defers is recorded the same way.
+While working on an item or reviewing it, you may find something else to fix. If it belongs in the same change as an open item, add it to that item's file. Otherwise, create a new item yourself, even when told to edit only the current item's file, unless a closed item already covers it. To choose its backlog, read the scope in the `context.md` of every backlog of the handoff dir, and weigh the item against each: the backlog you are working in is not a default. Give it the next unused ID and a priority. Insert its line where the user says, otherwise right before the first open item that depends on it or has a lower priority, or after the last open item; nest it only in a group whose context it shares. Write its file with what is known, update the counter, and tell the user its ID, title and priority. A review finding the user defers is recorded the same way.
 
 ### Close an item
 
