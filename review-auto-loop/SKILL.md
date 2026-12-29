@@ -1,7 +1,7 @@
 ---
 name: review-auto-loop
 description: Review Jujutsu revision changes with external reviewer agents, in waves of parallel per-domain review chains, driven by the user. Use only when the user asks for this loop by name, or gives the go for the next wave of a loop already underway; a request to review a revision, on its own, is not enough. Do NOT use to read, answer or apply a review that already exists and was written by something else; handle those directly, without this skill.
-argument-hint: "[JJ_REVISION] [domain=N ...] [judge=no]"
+argument-hint: "[JJ_REVISION] [domain=N ...] [judge=no] | fast"
 hooks:
   PostToolUse:
     - matcher: Bash
@@ -26,6 +26,7 @@ A wave can also run any set of domains: `review init` takes a comma separated do
 
 - A phase they name brings its two domains. A `<domain>=<N>` on one of them overrides its cap; one on a domain outside the phase contradicts the phase: point that out and open nothing.
 - Domains they name without a phase, with or without `=<N>`, are the wave's domains, and no other runs: `correctness=1` is a correctness-only wave.
+- `fast` as the sole skill argument is a wave of all four domains, each capped at one run: `correctness,readability,tests,docs --cap correctness=1 --cap readability=1 --cap tests=1 --cap docs=1`.
 - "Repeat" runs the previous wave's domains again.
 - On a later wave, a request naming none of these — "another pass" — is ambiguous: ask which domains to run.
 
