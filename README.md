@@ -57,14 +57,16 @@ The user keeps the final say: the recommendation is only each item's default, an
 
 `review-auto-loop` runs these skills as agent subprocesses through [`agent-worker`](https://github.com/desbma/agent-sandbox#agent-worker), which picks the first harness listed that can run them:
 
-| Skill | Model | Effort | Harness |
+| Skill | Model | Fallback | Harness |
 | --- | --- | --- | --- |
-| `review-correctness` | GPT 6 Astra | xhigh | `hax` |
-| `review-readability` | GPT 6.2 Sol | high | `hax` |
-| `review-tests` | GPT 6.3 Astra | xhigh | `hax` |
-| `review-docs` | GPT 6.1 Sol | high | `hax` |
-| `summarize-change` | GPT 6.1 Terra | low | `hax` / `pi` |
-| `review-judge` | Claude Fable 5.1 | xhigh | `claude` |
+| `review-correctness` | GPT 6 Astra xhigh | GPT 6.3 Astra high | `hax` |
+| `review-readability` | GPT 6.2 Sol high | GPT 6.1 Sol xhigh | `hax` |
+| `review-tests` | GPT 6.3 Astra xhigh | GPT 6 Astra xhigh | `hax` |
+| `review-docs` | GPT 6.1 Sol high | GPT 6.2 Sol medium | `hax` |
+| `summarize-change` | GPT 6.1 Terra low | GPT 6.2 Sol low | `hax` / `pi` |
+| `review-judge` | Claude Fable 5.1 xhigh | none | `claude` |
+
+The fallback takes over when the provider still fails after 3 retries, like on an overloaded model.
 
 I run [eval tests](docs/reviewer-evals.md) after each GPT release to update models if needed. The most recent versions are **not** always better.
 

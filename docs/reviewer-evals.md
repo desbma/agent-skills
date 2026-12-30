@@ -4,6 +4,8 @@
 
 Model, effort and skill changes of the agents `review-auto-loop` runs, newest first, each with the evaluation behind it. Revisions are jj change ids.
 
+When an agent switches to a new model, the previous model, at its last effort level, becomes its fallback. An effort change alone leaves the fallback unchanged.
+
 ## Terms
 
 - Runs, chains, waves, the assessor and the judge are those of the [review workflow](../README.md#review-workflow).

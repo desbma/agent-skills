@@ -92,9 +92,21 @@ SECOND_FINDING = (
     "**Estimated delta**: production -1 lines, tests 0 lines\n"
 )
 DISTINCT_REVIEWERS = {
-    domain: review.Reviewer(f"model-{domain}", f"effort-{domain}", f"Model {domain}")
+    domain: tuple(
+        review.AgentModel(f"{role}-{domain}", f"effort-{role}", f"{role} {domain}")
+        for role in ("main", "fallback")
+    )
     for domain in review.Domain
 }
+OVERLOADED = (
+    "hax: provider error: Our servers are currently overloaded. "
+    "Please try again later.\n"
+)
+
+
+def tagged(domain: str, text: str, model: int = 0) -> str:
+    """Prefix a capture's text with the tag of the domain's main model, or of its fallback at index 1."""
+    return f"<!-- review: model='{review.REVIEWERS[domain][model].label}' -->\n{text}"
 
 
 class RawReviewTest(unittest.TestCase):
@@ -661,8 +673,7 @@ class IndexEntryStyleTest(unittest.TestCase):
 def reviewer_lines(*domains: str) -> str:
     """Render the status list entry naming the reviewer of each given domain."""
     return "- **Reviewer models**:\n" + "".join(
-        f"  - {domain}: {review.REVIEWERS[domain].name} {review.REVIEWERS[domain].effort}\n"
-        for domain in domains
+        f"  - {domain}: {review.REVIEWERS[domain][0].label}\n" for domain in domains
     )
 
 
@@ -721,22 +732,29 @@ class CliFixture(unittest.TestCase):
         output: str,
         diagnostics: str = "",
         status: int = 0,
+        failures: tuple[str, ...] = (),
     ) -> str:
-        """Run a subcommand with the agent replaced by one writing the given output and diagnostics."""
+        """Run a subcommand with a fake agent that fails once per supplied failure, then writes the output and diagnostics."""
+        attempts = iter(
+            [("Partial output\n" * 50, failure, 1) for failure in failures]
+            + [(output, diagnostics, status)]
+        )
 
         def jj(args: list[str]) -> str:
             return "/repo\n" if args == ["root"] else DIFF
 
         def agent(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            kwargs["stdout"].write(output)
-            kwargs["stderr"].write(diagnostics)
-            return subprocess.CompletedProcess(args, status)
+            written, reported, returned = next(attempts)
+            kwargs["stdout"].write(written)
+            kwargs["stderr"].write(reported)
+            return subprocess.CompletedProcess(args, returned)
 
         with (
             mock.patch.object(review, "jj_output", side_effect=jj),
+            mock.patch.object(review.time, "sleep") as sleep,
             patch_agent(agent) as spawn,
         ):
-            self.spawn = spawn
+            self.sleep, self.spawn = sleep, spawn
             return self.run_cli(*argv)
 
 
@@ -782,9 +800,11 @@ class WaveFixture(CliFixture):
         """Return the chain dir of a domain of the wave."""
         return Path(self.review_dir, f"{REV}-wave1-{domain}")
 
-    def capture(self, domain: str, run: int, text: str = CAPTURE) -> None:
-        """Write a completed chain capture for a run of the wave."""
-        Path(self.chain(domain), f"run{run}.md").write_text(text)
+    def capture(
+        self, domain: str, run: int, text: str = CAPTURE, model: int = 0
+    ) -> None:
+        """Write a completed chain capture for a run of the wave, under the domain's main model or its fallback at index 1."""
+        Path(self.chain(domain), f"run{run}.md").write_text(tagged(domain, text, model))
 
     def running(self, domain: str, run: int) -> Path:
         """Write the capture of a run still in flight."""
@@ -840,14 +860,18 @@ class WaveFixture(CliFixture):
         ):
             self.decide(identifier, verdict)
         second = self.init(self.review_dir, "B", assessor=assessor)
-        Path(self.review_dir, f"{REV}-wave2-tests", "run1.md").write_text(ONE_ITEM)
+        Path(self.review_dir, f"{REV}-wave2-tests", "run1.md").write_text(
+            tagged("tests", ONE_ITEM)
+        )
         self.write_summary(second)
         return second
 
     def decided_second_wave(self) -> Path:
         """Run the phase B wave to its decision too, so a third wave can open over it."""
         second = self.second_wave()
-        Path(self.review_dir, f"{REV}-wave2-docs", "run1.md").write_text("Nothing.\n")
+        Path(self.review_dir, f"{REV}-wave2-docs", "run1.md").write_text(
+            tagged("docs", "Nothing.\n")
+        )
         identifier = self.imported("tests", 1, second)[0]
         self.assess(identifier, report=second)
         self.judge_if_due(identifier, report=second)
@@ -859,9 +883,9 @@ class WaveFixture(CliFixture):
         """Open a phase A wave over two decided ones, its correctness chain holding the items."""
         third = self.init(self.review_dir, "A", *flags)
         chain = Path(self.review_dir, f"{REV}-wave3-correctness")
-        Path(chain, "run1.md").write_text(CAPTURE)
+        Path(chain, "run1.md").write_text(tagged("correctness", CAPTURE))
         Path(self.review_dir, f"{REV}-wave3-readability", "run1.md").write_text(
-            "Nothing.\n"
+            tagged("readability", "Nothing.\n")
         )
         self.write_summary(third)
         return third
@@ -873,7 +897,7 @@ class WaveFixture(CliFixture):
         wave = review.read_metadata(report).wave
         for domain in out[2:]:
             Path(review_dir, f"{REV}-wave{wave}-{domain}", "run1.md").write_text(
-                "Nothing.\n"
+                tagged(domain, "Nothing.\n")
             )
         self.write_summary(report)
         self.run_cli("report", "format", report)
@@ -1761,6 +1785,38 @@ class WaveTest(WaveFixture):
             self.report.read_text(),
         )
 
+    @mock.patch.dict(review.REVIEWERS, DISTINCT_REVIEWERS)
+    def test_format_names_the_model_that_wrote_each_run(self) -> None:
+        """List each model's runs when several reviewed a domain, and name only the fallback when it reviewed the whole domain."""
+        self.review_dir /= "mixed"
+        self.review_dir.mkdir()
+        self.report = self.init(
+            self.review_dir, "A", "--cap", "correctness=3", "--no-judge"
+        )
+        self.capture("correctness", 1, ONE_ITEM)
+        self.capture("correctness", 2, ONE_ITEM, model=1)
+        self.capture("correctness", 3, "Nothing to report.\n")
+        self.capture("readability", 1, "Nothing to report.\n", model=1)
+        self.write_summary()
+        self.imported_assessed("correctness", 1)
+        self.imported_assessed("correctness", 2)
+        self.run_cli("report", "format", self.report)
+        self.assertIn(
+            "- **Reviewer models**:\n"
+            "  - correctness: main correctness effort-main (run 1, run 3), "
+            "fallback correctness effort-fallback (run 2)\n"
+            "  - readability: fallback readability effort-fallback\n",
+            self.report.read_text(),
+        )
+
+    def test_format_refuses_a_capture_naming_no_model(self) -> None:
+        """Refuse to name a reviewer for a run whose capture does not."""
+        self.ready()
+        capture = Path(self.chain("readability"), "run1.md")
+        capture.write_text("Nothing to report.\n")
+        with self.assertRaisesRegex(SystemExit, re.escape(str(capture))):
+            self.run_cli("report", "format", self.report)
+
     def test_format_writes_a_source_dir_outside_home_in_full(self) -> None:
         """Write the source dir as its absolute path when it sits outside the home dir."""
         self.jj["jj_output"].return_value = "/srv/project\n"
@@ -1775,7 +1831,9 @@ class WaveTest(WaveFixture):
         review_dir = Path(self.review_dir, "excluded")
         review_dir.mkdir()
         report = self.init(review_dir, "B", "--cap", "docs=0", "--no-judge")
-        Path(review_dir, f"{REV}-wave1-tests", "run1.md").write_text("Nothing yet.\n")
+        Path(review_dir, f"{REV}-wave1-tests", "run1.md").write_text(
+            tagged("tests", "Nothing yet.\n")
+        )
         self.write_summary(report)
         self.assertEqual(self.run_cli("report", "format", report), "")
         self.assertIn(
@@ -1977,10 +2035,10 @@ class JudgeSettingTest(JudgedFixture):
         self.assertIn("loop_judge=true ", third.read_text())
         self.assertNotIn(" judge=", third.read_text())
         Path(self.review_dir, f"{REV}-wave3-correctness", "run1.md").write_text(
-            "Nothing.\n"
+            tagged("correctness", "Nothing.\n")
         )
         Path(self.review_dir, f"{REV}-wave3-readability", "run1.md").write_text(
-            "Nothing.\n"
+            tagged("readability", "Nothing.\n")
         )
         self.write_summary(third)
         self.run_cli("report", "format", third)
@@ -2363,11 +2421,19 @@ class JudgeRunTest(JudgedFixture):
             self.judge(first, second)
 
     def test_a_failed_run_leaves_nothing_behind(self) -> None:
-        """Take the exit code of a judge exiting non-zero, and leave no capture."""
+        """Take the exit code of a judge exiting non-zero after a single attempt, and leave no capture."""
         self.ready()
         with self.assertRaises(SystemExit) as caught:
-            self.run_with_agent("judge", "run", self.report, output="", status=3)
+            self.run_with_agent(
+                "judge",
+                "run",
+                self.report,
+                output="",
+                diagnostics=OVERLOADED,
+                status=3,
+            )
         self.assertEqual(caught.exception.code, 3)
+        self.spawn.assert_called_once()
         self.assertFalse(review.judge_path(review.read_metadata(self.report)).exists())
 
 
@@ -2467,7 +2533,7 @@ class JudgeReportTest(JudgedFixture):
         self.run_cli("report", "format", self.report)
         self.assertIn(
             reviewer_lines("correctness", "readability")
-            + f"- **Judge model**: {review.JUDGE_MODEL_NAME}\n",
+            + f"- **Judge model**: {review.JUDGE.label}\n",
             self.report.read_text(),
         )
 
@@ -2658,9 +2724,7 @@ class UnjudgedWaveTest(WaveFixture):
         identifiers = self.imported_assessed("correctness", report=third)
         self.judge(*identifiers, report=third)
         self.run_cli("report", "format", third)
-        self.assertIn(
-            f"- **Judge model**: {review.JUDGE_MODEL_NAME}", third.read_text()
-        )
+        self.assertIn(f"- **Judge model**: {review.JUDGE.label}", third.read_text())
 
     def test_an_assessment_that_rules_on_itself_is_refused(self) -> None:
         """Refuse to format a wave whose assessment carries a judgment no judge wrote."""
@@ -2689,17 +2753,82 @@ class ChainRunTest(WaveFixture):
     def test_it_captures_the_reviewer_output(self) -> None:
         """Name the capture after the run once the reviewer is through, print its path, and drop the reviewer's diagnostics."""
         capture = Path(self.chain("correctness"), "run1.md")
-        printed = self.run_chain("correctness", diagnostics="hax: session\n")
+        printed = self.run_chain("correctness", diagnostics=OVERLOADED)
+        self.spawn.assert_called_once()
         self.assertEqual(printed.strip(), str(capture))
         self.assertEqual(self.stderr.getvalue(), "")
-        self.assertEqual(capture.read_text(), ONE_ITEM)
+        self.assertEqual(capture.read_text(), tagged("correctness", ONE_ITEM))
         self.assertEqual(list(self.chain("correctness").iterdir()), [capture])
+
+    @mock.patch.dict(review.REVIEWERS, DISTINCT_REVIEWERS)
+    def test_a_transient_failure_is_retried(self) -> None:
+        """Run the same reviewer again after a wait, and keep nothing of the failed attempt but a line on stderr."""
+        for error in (
+            OVERLOADED,
+            "hax: provider error: provider error\n",
+            "hax: provider error: HTTP 503: Service Unavailable\n",
+        ):
+            with self.subTest(error=error):
+                self.run_chain(
+                    "readability", failures=(f"hax: session\n\n{error}\n1m\n",)
+                )
+                first, second = self.spawn.call_args_list
+                self.assertEqual(first.args, second.args)
+                self.sleep.assert_called_once_with(15)
+                capture = Path(self.chain("readability"), "run1.md")
+                self.assertEqual(capture.read_text(), tagged("readability", ONE_ITEM))
+                self.assertEqual(
+                    self.stderr.getvalue(),
+                    f"Attempt under main readability effort-main failed: {error}",
+                )
+                capture.unlink()
+
+    @mock.patch.dict(review.REVIEWERS, DISTINCT_REVIEWERS)
+    def test_a_lasting_failure_moves_to_the_fallback(self) -> None:
+        """Run the fallback once the main model is out of retries, and tag the capture with it."""
+        self.run_chain("readability", failures=(OVERLOADED,) * 4)
+        self.assertEqual(
+            [call.args[0][1:3] for call in self.spawn.call_args_list],
+            [["--model=main-readability", "--effort=effort-main"]] * 4
+            + [["--model=fallback-readability", "--effort=effort-fallback"]],
+        )
+        waits = [call.args[0] for call in self.sleep.call_args_list]
+        self.assertEqual([delay for delay in waits if delay], [15, 30, 60])
+        self.assertEqual(
+            Path(self.chain("readability"), "run1.md").read_text(),
+            tagged("readability", ONE_ITEM, model=1),
+        )
+
+    @mock.patch.dict(review.REVIEWERS, DISTINCT_REVIEWERS)
+    def test_the_run_after_a_fallback_starts_from_the_main_model(self) -> None:
+        """Start every run with the main model."""
+        self.run_chain("readability", failures=(OVERLOADED,) * 4)
+        self.run_chain("readability")
+        self.assertEqual(
+            Path(self.chain("readability"), "run2.md").read_text(),
+            tagged("readability", ONE_ITEM),
+        )
+
+    def test_a_failure_outlasting_the_fallback_ends_the_run(self) -> None:
+        """Give up once the fallback is out of retries too, and leave no capture."""
+        with self.assertRaises(SystemExit) as caught:
+            self.run_chain(
+                "readability",
+                failures=(OVERLOADED,) * 7,
+                diagnostics=OVERLOADED,
+                status=1,
+            )
+        self.assertEqual(caught.exception.code, 1)
+        self.assertEqual(self.spawn.call_count, 8)
+        waits = [call.args[0] for call in self.sleep.call_args_list]
+        self.assertEqual([delay for delay in waits if delay], [15, 30, 60] * 2)
+        self.assertEqual(list(self.chain("readability").iterdir()), [])
 
     def test_it_runs_the_reviewer_over_the_change(self) -> None:
         """Run the domain's review skill from the repository root, on the skill and the instruction files alone, with the full context window, on the change, over the chain dir."""
         self.run_chain("readability")
         argv = self.spawn.call_args.args[0]
-        reviewer = review.REVIEWERS[review.Domain.READABILITY]
+        reviewer = review.REVIEWERS[review.Domain.READABILITY][0]
         self.assertEqual(
             argv[:-1],
             [
@@ -2726,8 +2855,8 @@ class ChainRunTest(WaveFixture):
                 self.assertEqual(
                     argv[1:3],
                     [
-                        f"--model={review.REVIEWERS[domain].model}",
-                        f"--effort={review.REVIEWERS[domain].effort}",
+                        f"--model={review.REVIEWERS[domain][0].model}",
+                        f"--effort={review.REVIEWERS[domain][0].effort}",
                     ],
                 )
                 self.assertIn(f"--invoke-skill=review-{domain}", argv)
@@ -2777,7 +2906,9 @@ class ChainRunTest(WaveFixture):
             self.run_chain("correctness", output="1. no bold title\n")
         rejected = Path(self.chain("correctness"), f"run1.md{review.REJECTED_SUFFIX}")
         self.assertEqual(list(self.chain("correctness").iterdir()), [rejected])
-        self.assertEqual(rejected.read_text(), "1. no bold title\n")
+        self.assertEqual(
+            rejected.read_text(), tagged("correctness", "1. no bold title\n")
+        )
         self.assertIn(str(rejected), str(caught.exception))
 
     def test_a_capture_numbering_no_item_is_kept_for_repair(self) -> None:
@@ -2786,7 +2917,7 @@ class ChainRunTest(WaveFixture):
         with self.assertRaises(SystemExit) as caught:
             self.run_chain("correctness", output=unnumbered)
         rejected = Path(self.chain("correctness"), f"run1.md{review.REJECTED_SUFFIX}")
-        self.assertEqual(rejected.read_text(), unnumbered)
+        self.assertEqual(rejected.read_text(), tagged("correctness", unnumbered))
         self.assertIn("outside any numbered item", str(caught.exception))
 
     def test_a_capture_numbering_one_of_two_items_is_kept_for_repair(self) -> None:
@@ -2808,23 +2939,30 @@ class ChainRunTest(WaveFixture):
         self.run_cli("header", "show", self.report, 1)
         self.run_chain("correctness")
         chain = self.chain("correctness")
-        self.assertEqual(Path(chain, "run1.md").read_text(), ONE_ITEM)
+        self.assertEqual(
+            Path(chain, "run1.md").read_text(), tagged("correctness", ONE_ITEM)
+        )
         self.assertTrue(Path(chain, f"run1.md{review.REJECTED_SUFFIX}").is_file())
 
     def test_a_failed_run_leaves_nothing_behind(self) -> None:
-        """Forward a failed reviewer's output, diagnostics and exit code, and leave no capture."""
+        """Forward a permanent failure's output, diagnostics and exit code without retrying, even after a transient one, and leave no capture."""
         with self.assertRaises(SystemExit) as caught:
             self.run_chain(
                 "correctness",
                 output="Partial\n",
-                diagnostics="Usage limit reached\n",
+                diagnostics="hax: provider error: HTTP 429: The usage limit has been reached\n",
                 status=3,
+                failures=(OVERLOADED,),
             )
         self.assertEqual(caught.exception.code, 3)
+        self.assertEqual(self.spawn.call_count, 2)
         self.assertEqual(list(self.chain("correctness").iterdir()), [])
         self.assertEqual(
             self.stderr.getvalue(),
-            "Partial\nUsage limit reached\nAgent run failed: agent-worker exited 3\n",
+            f"Attempt under {review.REVIEWERS['correctness'][0].label} failed: {OVERLOADED}"
+            + tagged("correctness", "Partial\n")
+            + "hax: provider error: HTTP 429: The usage limit has been reached\n"
+            "Agent run failed: agent-worker exited 3\n",
         )
 
     def test_a_reviewer_that_never_starts_leaves_nothing_behind(self) -> None:
@@ -2939,8 +3077,8 @@ class SummaryRunTest(WaveFixture):
             argv,
             [
                 "agent-worker",
-                f"--model={review.SUMMARY_MODEL}",
-                f"--effort={review.SUMMARY_EFFORT}",
+                f"--model={review.SUMMARIZERS[0].model}",
+                f"--effort={review.SUMMARIZERS[0].effort}",
                 "--preset=standard",
                 "--no-system-prompt",
                 "--invoke-skill=summarize-change",
@@ -2949,6 +3087,16 @@ class SummaryRunTest(WaveFixture):
         )
         self.assertEqual(self.spawn.call_args.kwargs["cwd"], "/repo")
         self.assert_cli_error("summary", "run", self.report)
+
+    def test_a_lasting_failure_moves_to_the_fallback(self) -> None:
+        """Summarize under the fallback once the main model is out of retries."""
+        self.run_with_agent(
+            "summary", "run", self.report, output=SUMMARY, failures=(OVERLOADED,) * 4
+        )
+        self.assertEqual(
+            self.spawn.call_args.args[0][1], f"--model={review.SUMMARIZERS[1].model}"
+        )
+        self.assertEqual(self.summary.read_text(), SUMMARY)
 
     def test_output_that_is_not_prose_is_kept_for_repair(self) -> None:
         """Output the prose check refuses never becomes the summary, and the wave still reads."""
@@ -3144,7 +3292,9 @@ class WorkflowTest(CliFixture):
         chain = report.parent / f"{REV}-wave3-correctness"
         rejected = chain / f"run1.md{review.REJECTED_SUFFIX}"
         self.assertIn(str(rejected), str(caught.exception))
-        self.assertEqual(rejected.read_text(), "1. no bold title\n")
+        self.assertEqual(
+            rejected.read_text(), tagged("correctness", "1. no bold title\n")
+        )
         self.run_cli("header", "show", report, 1)
         code, ended = self.chain_to_its_end(
             report, "correctness", ONE_ITEM, "Nothing to report.\n"
@@ -3152,11 +3302,36 @@ class WorkflowTest(CliFixture):
         self.assertEqual(code, ["C3"])
         self.assertEqual(ended, "Chain correctness ends: it has reached its cap of 2\n")
         self.assertTrue(rejected.is_file())
-        self.assertEqual(Path(chain, "run1.md").read_text(), ONE_ITEM)
+        self.assertEqual(
+            Path(chain, "run1.md").read_text(), tagged("correctness", ONE_ITEM)
+        )
         self.chain_to_its_end(report, "readability", "Nothing to report.\n")
         self.decide_and_format(report, code)
         self.assertNotEqual(report, second)
         return report
+
+    @mock.patch.object(review, "RETRY_DELAYS", (0,))
+    def test_a_run_outlives_a_transient_failure(self) -> None:
+        """Discard a failed attempt's output even when it exceeds the final attempt's output."""
+        report, _ = self.open_wave("docs", "--no-judge")
+        failed = self.bin / "failed"
+        stub = self.bin / "agent-worker"
+        stub.write_text(
+            f'''#!/bin/sh
+if [ ! -e "{failed}" ]; then
+    touch "{failed}"
+    seq 10000
+    echo "{OVERLOADED.strip()}" >&2
+    exit 1
+fi
+cat "{self.output}"
+'''
+        )
+        self.review_run(report, "docs", ONE_ITEM)
+        self.assertEqual(
+            (report.parent / f"{REV}-wave1-docs" / "run1.md").read_text(),
+            tagged("docs", ONE_ITEM),
+        )
 
     def test_a_judged_wave(self) -> None:
         """Run a wave under a judge end to end, its recommendations reaching the report and the recap."""
@@ -3171,7 +3346,7 @@ class WorkflowTest(CliFixture):
         recap = self.run_cli("report", "format", report)
         self.assertEqual(recap.splitlines()[-1], "│  - agreed: C1")
         lines = report.read_text().splitlines()
-        self.assertIn(f"- **Judge model**: {review.JUDGE_MODEL_NAME}", lines)
+        self.assertIn(f"- **Judge model**: {review.JUDGE.label}", lines)
         self.assertIn("**Judge**: agree", lines)
         self.assertIn("::: note", lines)
         self.run_cli(

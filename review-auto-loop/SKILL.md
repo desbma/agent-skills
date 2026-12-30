@@ -46,7 +46,7 @@ A domain's runs within a wave form a chain. All runs of a chain use the same pro
 
 ## Files
 
-The review dir holds, per reviewed change, one wave report per wave, one chain dir per chain holding that chain's captures, one change summary per wave, and the judgment capture of every judged wave. The `review` script creates and names them all, and is the only thing that ever writes there. Captures are agent stdout, never annotated: a capture holding no item is a run that found none.
+The review dir holds, per reviewed change, one wave report per wave, one chain dir per chain holding that chain's captures, one change summary per wave, and the judgment capture of every judged wave. The `review` script creates and names them all, and is the only thing that ever writes there. A chain's captures open with a comment naming the model that wrote the review. The rest of a capture is agent stdout, never annotated: a capture holding no item is a run that found none.
 
 Write a wave report only through the script, and do not open it: run it as a trusted helper of this skill.
 
@@ -95,6 +95,8 @@ The decision is added once the user has picked, exactly one per item. It carries
    <SKILL_DIR>/review chain run <WAVE_REPORT> <DOMAIN>
    <SKILL_DIR>/review summary run <WAVE_REPORT>
    ```
+
+   Both commands automatically retry transient provider failures, then switch to a fallback model. When one still fails on a provider error, tell the user why, and relaunch it only on their go.
 
    The summary describes the change the wave reviews, in prose an external agent writes. It lands in the report at step 4, which refuses a wave whose summary is missing or still running. Do not open its capture.
 

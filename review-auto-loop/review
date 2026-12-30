@@ -10,6 +10,7 @@ import collections.abc
 import dataclasses
 import enum
 import functools
+import itertools
 import os
 import re
 import shlex
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import textwrap
 import time
+import typing
 from pathlib import Path
 from stat import S_ISFIFO, S_ISREG
 
@@ -44,12 +46,17 @@ class Domain(enum.StrEnum):
 
 
 @dataclasses.dataclass(frozen=True)
-class Reviewer:
-    """Codex model and effort level a domain's reviews run under, with the model's display name."""
+class AgentModel:
+    """Model identifier, effort level and display name."""
 
     model: str
     effort: str
     name: str
+
+    @property
+    def label(self) -> str:
+        """Model display name and effort level."""
+        return f"{self.name} {self.effort}"
 
 
 PREFIX_TO_DOMAIN = {domain.prefix: domain for domain in Domain}
@@ -62,17 +69,39 @@ RUNNING_STR = "▶ running"
 DEFAULT_REVSET = "latest(::@ & ~empty())"
 CAP_SCALES = dict.fromkeys(PHASE_DOMAINS["A"], ((200, 2), (1000, 3), (5000, 4)))
 
+# main model of each agent, then its fallback
 REVIEWERS = {
-    Domain.CORRECTNESS: Reviewer("gpt-6-astra", "xhigh", "GPT 6 Astra"),
-    Domain.READABILITY: Reviewer("gpt-6.2-sol", "high", "GPT 6.2 Sol"),
-    Domain.TESTS: Reviewer("gpt-6.3-astra", "xhigh", "GPT 6.3 Astra"),
-    Domain.DOCS: Reviewer("gpt-6.1-sol", "high", "GPT 6.1 Sol"),
+    Domain.CORRECTNESS: (
+        AgentModel("gpt-6-astra", "xhigh", "GPT 6 Astra"),
+        AgentModel("gpt-6.3-astra", "high", "GPT 6.3 Astra"),
+    ),
+    Domain.READABILITY: (
+        AgentModel("gpt-6.2-sol", "high", "GPT 6.2 Sol"),
+        AgentModel("gpt-6.1-sol", "xhigh", "GPT 6.1 Sol"),
+    ),
+    Domain.TESTS: (
+        AgentModel("gpt-6.3-astra", "xhigh", "GPT 6.3 Astra"),
+        AgentModel("gpt-6-astra", "xhigh", "GPT 6 Astra"),
+    ),
+    Domain.DOCS: (
+        AgentModel("gpt-6.1-sol", "high", "GPT 6.1 Sol"),
+        AgentModel("gpt-6.2-sol", "medium", "GPT 6.2 Sol"),
+    ),
 }
+SUMMARIZERS = (
+    AgentModel("gpt-6.1-terra", "low", "GPT 6.1 Terra"),
+    AgentModel("gpt-6.2-sol", "low", "GPT 6.2 Sol"),
+)
+JUDGE = AgentModel("claude-fable-5-1", "xhigh", "Fable 5.1")
+# seconds before each retry of a model
+RETRY_DELAYS = (15, 30, 60)
+TRANSIENT_ERROR_RE = re.compile(
+    r"^.*\bservers are currently overloaded\b.*$"
+    r"|^hax: provider error: (?:provider error|HTTP 5\d\d\b.*)$",
+    re.MULTILINE,
+)
 # codex's context window ceiling for the reviewer models
 REVIEWER_CONTEXT_WINDOW = "872k"
-SUMMARY_MODEL = "gpt-6.1-terra"
-SUMMARY_EFFORT = "low"
-JUDGE_MODEL_NAME = "Fable 5.1 xhigh"
 SUMMARY_PARSER = markdown_it.MarkdownIt("commonmark").enable("table")
 PARAGRAPH_TOKENS = frozenset({"paragraph_open", "inline", "paragraph_close"})
 SKILL_URL = "https://github.com/desbma/agent-skills/tree/master/review-auto-loop"
@@ -391,6 +420,14 @@ def read_flag(fields: dict[str, str], name: str) -> bool:
     return value is not None
 
 
+def comment_fields(path: Path) -> dict[str, str]:
+    """Read the fields of the comment opening a wave report or a chain capture."""
+    comment = METADATA_RE.fullmatch(path.read_text().partition("\n")[0])
+    if comment is None:
+        raise SystemExit(f"No review comment opens {path}")
+    return dict(field.split("=", 1) for field in shlex.split(comment.group(1)))
+
+
 def read_metadata(report: Path) -> ReportMetadata:
     """Read the wave constants of a wave report from its name and its leading comment."""
     name = REPORT_FILENAME_RE.fullmatch(report.name)
@@ -398,10 +435,7 @@ def read_metadata(report: Path) -> ReportMetadata:
         raise SystemExit(f"Not a wave report name: {report.name}")
     if not report.is_file():
         raise SystemExit(f"No such wave report: {report}")
-    comment = METADATA_RE.fullmatch(report.read_text().splitlines()[0])
-    if comment is None:
-        raise SystemExit(f"Wave report has no review comment: {report.name}")
-    fields = dict(field.split("=", 1) for field in shlex.split(comment.group(1)))
+    fields = comment_fields(report)
     if "loop" not in fields:
         raise SystemExit(f"Wave report has no loop caps: {report.name}")
     if "assessor" not in fields:
@@ -895,6 +929,19 @@ def render_grid(
     ).splitlines()
 
 
+def reviewer_models(state: WaveState, metadata: ReportMetadata, domain: Domain) -> str:
+    """Name the domain's reviewer models for the wave, listing run numbers when several models were used."""
+    runs: dict[str, list[str]] = {}
+    for run in range(1, len(state.item_counts[(metadata.wave, domain)]) + 1):
+        capture = chain_dir(metadata, domain) / f"run{run}.md"
+        runs.setdefault(comment_fields(capture)["model"], []).append(f"run {run}")
+    if len(runs) == 1:
+        return next(iter(runs))
+    return ", ".join(
+        f"{model} ({', '.join(written)})" for model, written in runs.items()
+    )
+
+
 def render_markdown(
     state: WaveState,
     metadata: ReportMetadata,
@@ -921,10 +968,10 @@ def render_markdown(
         f"- **Assessor model**: {metadata.assessor}",
         "- **Reviewer models**:",
         *(
-            f"  - {domain}: {REVIEWERS[domain].name} {REVIEWERS[domain].effort}"
+            f"  - {domain}: {reviewer_models(state, metadata, domain)}"
             for domain in metadata.active
         ),
-        *([f"- **Judge model**: {JUDGE_MODEL_NAME}"] if metadata.judge else []),
+        *([f"- **Judge model**: {JUDGE.label}"] if metadata.judge else []),
         f"- **Config**: {config_text(metadata.domain_caps)}",
         f"- **Review count**: {state.total} total",
         "",
@@ -1091,33 +1138,36 @@ def read_summary(metadata: ReportMetadata) -> str:
     return summary.read_text().strip()
 
 
-def agent_argv(
-    model: str,
-    effort: str,
+def run_attempt(
+    argv: list[str], stdout: typing.IO[str], diagnostics: typing.IO[str]
+) -> int:
+    """Run an agent and return its exit status, terminating it if the script exits first."""
+    with subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=stdout,
+        stderr=diagnostics,
+        cwd=jj_output(["root"]).strip(),
+    ) as agent:
+        try:
+            return agent.wait()
+        finally:
+            # stop an agent still running on the way out, letting it end what it started
+            agent.terminate()
+
+
+def run_agent(
+    attempts: collections.abc.Iterable[tuple[AgentModel, int]],
+    capture: Path,
+    check: collections.abc.Callable[[Path], None],
+    *,
     preset: str,
     skill: str,
     arguments: str,
     context_window: str | None = None,
-) -> list[str]:
-    """Build the command line of an agent run under a single skill and the instruction files alone, its arguments last."""
-    return [
-        "agent-worker",
-        f"--model={model}",
-        f"--effort={effort}",
-        f"--preset={preset}",
-        "--no-system-prompt",
-        *([] if context_window is None else [f"--context-window={context_window}"]),
-        f"--invoke-skill={skill}",
-        arguments,
-    ]
-
-
-def run_agent(
-    argv: list[str],
-    capture: Path,
-    check: collections.abc.Callable[[Path], None],
+    tagged: bool = False,
 ) -> Path:
-    """Run one agent, capture its output, and give the capture its final name, or write it and the agent's diagnostics to stderr when the run fails."""
+    """Try each model in turn, waiting its delay after a transient failure, then rename the successful capture, or print the final output and diagnostics to stderr on failure."""
     running = capture.with_name(capture.name + RUNNING_SUFFIX)
     with tempfile.TemporaryFile("w+") as diagnostics:
         try:
@@ -1126,21 +1176,41 @@ def run_agent(
             raise SystemExit(f"A run is still writing {capture.name}") from None
         status = 1
         try:
-            with (
-                stdout,
-                subprocess.Popen(
-                    argv,
-                    stdin=subprocess.DEVNULL,
-                    stdout=stdout,
-                    stderr=diagnostics,
-                    cwd=jj_output(["root"]).strip(),
-                ) as agent,
-            ):
-                try:
-                    status = agent.wait()
-                finally:
-                    # stop an agent still running on the way out, letting it end what it started
-                    agent.terminate()
+            with stdout:
+                for model, delay in attempts:
+                    for file in (stdout, diagnostics):
+                        file.seek(0)
+                        file.truncate()
+                    if tagged:
+                        stdout.write(f"<!-- review: model='{model.label}' -->\n")
+                        stdout.flush()
+                    argv = [
+                        "agent-worker",
+                        f"--model={model.model}",
+                        f"--effort={model.effort}",
+                        f"--preset={preset}",
+                        "--no-system-prompt",
+                        *(
+                            []
+                            if context_window is None
+                            else [f"--context-window={context_window}"]
+                        ),
+                        f"--invoke-skill={skill}",
+                        arguments,
+                    ]
+                    status = run_attempt(argv, stdout, diagnostics)
+                    if not status:
+                        break
+                    diagnostics.seek(0)
+                    error = TRANSIENT_ERROR_RE.search(diagnostics.read())
+                    if error is None:
+                        break
+                    print(
+                        f"Attempt under {model.label} failed: {error.group()}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    time.sleep(delay)
         finally:
             if status:
                 sys.stderr.write(running.read_text())
@@ -1148,7 +1218,7 @@ def run_agent(
                 diagnostics.seek(0)
                 sys.stderr.write(diagnostics.read())
     if status:
-        print(f"Agent run failed: {argv[0]} exited {status}", file=sys.stderr)
+        print(f"Agent run failed: agent-worker exited {status}", file=sys.stderr)
         raise SystemExit(status)
     try:
         check(running)
@@ -1188,18 +1258,15 @@ def cmd_chain_run(args: argparse.Namespace) -> None:
         raise SystemExit(f"Chain {args.domain} still has a run in flight")
     if ended := chain_end_reason(counts, cap):
         raise SystemExit(f"Chain {args.domain} has ended: {ended}")
-    reviewer = REVIEWERS[args.domain]
     capture = run_agent(
-        agent_argv(
-            reviewer.model,
-            reviewer.effort,
-            "standard",
-            f"review-{args.domain}",
-            reviewer_arguments(metadata.change_id, chain),
-            REVIEWER_CONTEXT_WINDOW,
-        ),
+        itertools.product(REVIEWERS[args.domain], (*RETRY_DELAYS, 0)),
         chain / f"run{len(counts) + 1}.md",
         check_capture,
+        preset="standard",
+        skill=f"review-{args.domain}",
+        arguments=reviewer_arguments(metadata.change_id, chain),
+        context_window=REVIEWER_CONTEXT_WINDOW,
+        tagged=True,
     )
     print(capture)
     found = len(reviewer_item_spans(capture.read_text()))
@@ -1215,15 +1282,12 @@ def cmd_summary_run(args: argparse.Namespace) -> None:
         raise SystemExit(f"The wave already has a change summary: {summary.name}")
     print(
         run_agent(
-            agent_argv(
-                SUMMARY_MODEL,
-                SUMMARY_EFFORT,
-                "standard",
-                "summarize-change",
-                f"{metadata.change_id}. Summarize that exact revision.",
-            ),
+            itertools.product(SUMMARIZERS, (*RETRY_DELAYS, 0)),
             summary,
             check_summary,
+            preset="standard",
+            skill="summarize-change",
+            arguments=f"{metadata.change_id}. Summarize that exact revision.",
         )
     )
 
@@ -1380,15 +1444,12 @@ def cmd_judge_run(args: argparse.Namespace) -> None:
         diff = Path(workspace, f"{metadata.short_change_id}.diff")
         diff.write_text(jj_output(["show", metadata.change_id]))
         run_agent(
-            agent_argv(
-                "claude-fable-5-1",
-                "xhigh",
-                "read-only",
-                "review-judge",
-                judge_prompt(metadata, diff, earlier),
-            ),
+            ((JUDGE, 0),),
             capture,
             check,
+            preset="read-only",
+            skill="review-judge",
+            arguments=judge_prompt(metadata, diff, earlier),
         )
     targets = anchor_targets(metadata)
     lines = read_lines(args.report)
