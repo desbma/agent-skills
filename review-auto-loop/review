@@ -930,16 +930,18 @@ def render_grid(
 
 
 def reviewer_models(state: WaveState, metadata: ReportMetadata, domain: Domain) -> str:
-    """Name the domain's reviewer models for the wave, listing run numbers when several models were used."""
+    """Name the domain's reviewer models for the wave, flagging the fallback, and listing run numbers when several models were used."""
     runs: dict[str, list[str]] = {}
     for run in range(1, len(state.item_counts[(metadata.wave, domain)]) + 1):
         capture = chain_dir(metadata, domain) / f"run{run}.md"
         runs.setdefault(comment_fields(capture)["model"], []).append(f"run {run}")
-    if len(runs) == 1:
-        return next(iter(runs))
-    return ", ".join(
-        f"{model} ({', '.join(written)})" for model, written in runs.items()
-    )
+    names: list[str] = []
+    for model, written in runs.items():
+        name = model if len(runs) == 1 else f"{model} ({', '.join(written)})"
+        if model == REVIEWERS[domain][1].label:
+            name = f"<mark>⚠ {'fallback' if names else 'Fallback'}: {name}</mark>"
+        names.append(name)
+    return ", ".join(names)
 
 
 def render_markdown(

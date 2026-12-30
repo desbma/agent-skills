@@ -1787,25 +1787,40 @@ class WaveTest(WaveFixture):
 
     @mock.patch.dict(review.REVIEWERS, DISTINCT_REVIEWERS)
     def test_format_names_the_model_that_wrote_each_run(self) -> None:
-        """List each model's runs when several reviewed a domain, and name only the fallback when it reviewed the whole domain."""
+        """List each model's runs when several reviewed a domain, and flag the fallback, capitalized when listed first."""
+        review.REVIEWERS[review.Domain.TESTS] = (
+            DISTINCT_REVIEWERS[review.Domain.TESTS][0],
+            DISTINCT_REVIEWERS[review.Domain.CORRECTNESS][0],
+        )
         self.review_dir /= "mixed"
         self.review_dir.mkdir()
         self.report = self.init(
-            self.review_dir, "A", "--cap", "correctness=3", "--no-judge"
+            self.review_dir,
+            "correctness,readability,tests",
+            "--cap",
+            "correctness=3",
+            "--cap",
+            "tests=2",
+            "--no-judge",
         )
         self.capture("correctness", 1, ONE_ITEM)
         self.capture("correctness", 2, ONE_ITEM, model=1)
         self.capture("correctness", 3, "Nothing to report.\n")
         self.capture("readability", 1, "Nothing to report.\n", model=1)
+        self.capture("tests", 1, ONE_ITEM, model=1)
+        self.capture("tests", 2, "Nothing to report.\n")
         self.write_summary()
         self.imported_assessed("correctness", 1)
         self.imported_assessed("correctness", 2)
+        self.imported_assessed("tests", 1)
         self.run_cli("report", "format", self.report)
         self.assertIn(
             "- **Reviewer models**:\n"
             "  - correctness: main correctness effort-main (run 1, run 3), "
-            "fallback correctness effort-fallback (run 2)\n"
-            "  - readability: fallback readability effort-fallback\n",
+            "<mark>⚠ fallback: fallback correctness effort-fallback (run 2)</mark>\n"
+            "  - readability: <mark>⚠ Fallback: fallback readability effort-fallback</mark>\n"
+            "  - tests: <mark>⚠ Fallback: main correctness effort-main (run 1)</mark>, "
+            "main tests effort-main (run 2)\n",
             self.report.read_text(),
         )
 
