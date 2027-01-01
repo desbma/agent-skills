@@ -10,7 +10,7 @@ argument-hint: "[REQUEST]"
 
 For a backlog named `<name>`, in the handoff dir:
 
-- `<name>.md`, the index: a title, the line "Maintained with the `backlog` skill.", a counter of closed items over all items, the checklist of open items in work order, then the one of closed items under `## Closed`, with one line per item.
+- `<name>.md`, the index: a title, the line "Maintained with the `backlog` skill.", a counter of closed items over all items, the checklist of open items in work order, then the one of closed items under `## Closed`, with one line per item, its title linking to the item's file.
 - `<name>/context.md`: what every item needs, like the scope, how an item gets implemented and tested, and the facts all items rely on. At most 60 lines and 8 KB.
 - `<name>/<topic>.md`, reference files: material only some items need, like the setup of a test harness, each listed in `context.md` with when to read it.
 - Subdirectories of `<name>/`: the material items cite, like scripts and experiment outputs.
@@ -25,15 +25,15 @@ Maintained with the `backlog` skill.
 
 3/5 items closed
 
-- [ ] 2 Config parser errors
-  - [x] 7 Line numbers off by one after a comment: `wrnllmks`, `yzkptsxp`
-  - [ ] 4 🟠 📋 Unknown keys accepted silently
-- [ ] 5 🔵 Watch the config file for changes
+- [ ] 2 [Config parser errors](config-fixes/0002-config-parser-errors.md)
+  - [x] 7 [Line numbers off by one after a comment](config-fixes/0007-line-numbers-after-comment.md): `wrnllmks`, `yzkptsxp`
+  - [ ] 4 🟠 📋 [Unknown keys accepted silently](config-fixes/0004-reject-unknown-keys.md)
+- [ ] 5 🔵 [Watch the config file for changes](config-fixes/0005-watch-config-file.md)
 
 ## Closed
 
-- [x] 1 Crash on an empty config file: `qzvlmnop`
-- [x] 3 Config reload on SIGHUP: declined, superseded by 5
+- [x] 1 [Crash on an empty config file](config-fixes/0001-empty-config-crash.md): `qzvlmnop`
+- [x] 3 [Config reload on SIGHUP](config-fixes/0003-reload-on-sighup.md): declined, superseded by 5
 ```
 
 After its ID, the line of an open item carries its priority, set by what leaving the item open costs:
